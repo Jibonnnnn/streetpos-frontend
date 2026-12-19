@@ -3,6 +3,7 @@ import { BadgePill } from "@/components/common/BadgePill";
 import { DataTable } from "@/components/common/DataTable";
 import { Edit, Trash2 } from "lucide-react";
 import type { User } from "@/types";
+import { getStoredRole, normalizeRole } from "@/lib/roles";
 
 type StaffTableProps = {
   users: User[];
@@ -17,6 +18,8 @@ export function StaffTable({
   onEdit,
   onDeactivate,
 }: StaffTableProps) {
+  const currentRole = getStoredRole();
+  const isAdmin = currentRole === "Admin";
   const columns = [
     {
       key: "fullName",
@@ -72,9 +75,24 @@ export function StaffTable({
       key: "actions",
       accessor: "id" as keyof User,
       header: "",
-      render: (user: User) => (
+      render: (user: User) => {
+        // BUG-01 defense-in-depth: non-Admins cannot edit Admin accounts
+        // (role/password changes are Admin-only; backend also rejects).
+        const editDisabled = !isAdmin && normalizeRole(user.role) === "Admin";
+        return (
         <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => onEdit(user)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onEdit(user)}
+            disabled={editDisabled}
+            title={
+              editDisabled ? "Only an Admin can edit Admin accounts" : undefined
+            }
+            aria-label={
+              editDisabled ? "Only an Admin can edit Admin accounts" : "Edit staff"
+            }
+          >
             <Edit className="h-4 w-4" />
           </Button>
           {user.isActive && (
@@ -88,7 +106,8 @@ export function StaffTable({
             </Button>
           )}
         </div>
-      ),
+        );
+      },
     },
   ];
 

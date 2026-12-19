@@ -7,7 +7,10 @@ import { FormSection } from "@/components/forms/form-section";
 import { usersService } from "@/services/users.service";
 import { toast } from "sonner";
 import { CheckCircle2, Eye, EyeOff } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import type { User } from "@/types";
+import { getStoredRole, getStoredToken, normalizeRole } from "@/lib/roles";
+import { useAuth } from "@/hooks/useAuth";
 import {
   ROLE_OPTIONS,
   emptyStaffErrors,
@@ -18,6 +21,39 @@ import {
   type StaffFormErrors,
   type StaffRole,
 } from "./types";
+
+/** True when the edited account is the currently signed-in user (via JWT claims, falling back to stored fullName). */
+function isSelfUser(user: User): boolean {
+  try {
+    const token = getStoredToken();
+    const payload = token?.split(".")[1];
+    if (payload) {
+      const claims = JSON.parse(
+        atob(payload.replace(/-/g, "+").replace(/_/g, "/")),
+      ) as Record<string, unknown>;
+      const emailClaim =
+        claims.email ??
+        claims["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"];
+      if (typeof emailClaim === "string" && emailClaim) {
+        return emailClaim.trim().toLowerCase() === user.email.trim().toLowerCase();
+      }
+      const idClaim =
+        claims.sub ??
+        claims.nameid ??
+        claims["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"];
+      if (idClaim != null && Number(idClaim)) {
+        return Number(idClaim) === Number(user.id);
+      }
+    }
+  } catch {
+    // fall through to stored-name check
+  }
+  const storedName = localStorage.getItem("fullName");
+  return (
+    !!storedName &&
+    storedName.trim().toLowerCase() === user.fullName.trim().toLowerCase()
+  );
+}
 
 type StaffFormModalProps = {
   open: boolean;
@@ -33,6 +69,14 @@ export function StaffFormModal({
   onSaved,
 }: StaffFormModalProps) {
   const isEdit = !!user;
+  const navigate = useNavigate();
+  const { logout } = useAuth();
+  // BUG-01/BUG-02 defense-in-depth: role + password edits are Admin-only when
+  // editing an existing account. Backend enforces this too; UI must not imply
+  // a Manager's role/password change took effect.
+  const isAdmin = getStoredRole() === "Admin";
+  const sensitiveLocked = isEdit && !isAdmin;
+  const isSelfEdit = !!user && isSelfUser(user);
 
   const [formData, setFormData] = useState<StaffFormData>(emptyStaffForm);
   const [errors, setErrors] = useState<StaffFormErrors>(emptyStaffErrors);
@@ -88,7 +132,7 @@ export function StaffFormModal({
         );
         return;
       }
-    } else if (formData.password) {
+    } else if (isAdmin && formData.password) {
       const pwdErr = validatePassword(formData.password, false);
       if (pwdErr) {
         setErrors((p) => ({ ...p, password: pwdErr }));
@@ -123,16 +167,31 @@ export function StaffFormModal({
         const payload: Record<string, unknown> = {
           fullName: formData.fullName.trim(),
           phoneNumber: formData.phoneNumber?.trim() || null,
-          role: formData.role,
+          // Non-Admin edit: keep original role (role changes are Admin-only).
+          role: isAdmin ? formData.role : user!.role,
           isActive: user!.isActive,
         };
 
-        const newPassword = formData.password.trim();
+        const newPassword = isAdmin ? formData.password.trim() : "";
         if (newPassword) {
           payload.password = newPassword;
         }
 
         await usersService.updateUser(userId, payload);
+
+        const roleChanged =
+          isAdmin && normalizeRole(formData.role) !== normalizeRole(user!.role);
+        if (isSelfEdit && (roleChanged || newPassword)) {
+          // BUG-02: own role/password changed — stale token claims. Force
+          // re-login so the new role/password actually takes effect.
+          toast.success(
+            "Your account has been updated. Please sign in again to continue.",
+          );
+          logout();
+          navigate("/login", { replace: true });
+          return;
+        }
+
         toast.success(
           newPassword
             ? "Staff updated and password changed successfully!"
@@ -143,9 +202,18 @@ export function StaffFormModal({
       onSaved();
       onClose();
     } catch (err: any) {
+      const data = err.response?.data;
+      const serverErrors = data?.errors
+        ? Object.values(data.errors as Record<string, string[]>)
+            .flat()
+            .join(" ")
+        : "";
       const msg =
-        err.response?.data?.message ||
-        err.response?.data?.title ||
+        (typeof data === "string" && data) ||
+        data?.message ||
+        data?.detail ||
+        serverErrors ||
+        data?.title ||
         "Failed to save staff.";
       toast.error(msg);
     } finally {
@@ -229,12 +297,18 @@ export function StaffFormModal({
               <button
                 key={role}
                 type="button"
+                disabled={sensitiveLocked}
+                title={
+                  sensitiveLocked
+                    ? "Only an Admin can change roles"
+                    : undefined
+                }
                 onClick={() => setFormData({ ...formData, role })}
                 className={`rounded-3xl border p-4 text-left transition-all ${
                   formData.role === role
                     ? "border-primary bg-primary/5 shadow-sm"
                     : "border-border/60 bg-background hover:bg-muted/40"
-                }`}
+                } ${sensitiveLocked ? "cursor-not-allowed opacity-60" : ""}`}
               >
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -254,14 +328,27 @@ export function StaffFormModal({
               </button>
             ))}
           </div>
+          {sensitiveLocked && (
+            <p className="text-xs text-muted-foreground">
+              Only an Admin can change roles.
+            </p>
+          )}
+          {isSelfEdit && isAdmin && (
+            <p className="text-xs text-muted-foreground">
+              Changing your own role or password will sign you out — sign in
+              again afterwards.
+            </p>
+          )}
         </FormSection>
 
         <FormSection
           title="Security"
           description={
-            isEdit
-              ? "Leave blank to keep the current password. Fill in only if you want to set a new one."
-              : "Create the initial password for the new staff account."
+            sensitiveLocked
+              ? "Only an Admin can set a new password."
+              : isEdit
+                ? "Leave blank to keep the current password. Fill in only if you want to set a new one."
+                : "Create the initial password for the new staff account."
           }
         >
           <FormField
@@ -284,10 +371,17 @@ export function StaffFormModal({
                 }}
                 className={`pr-10 ${errors.password ? "border-red-500" : ""}`}
                 required={!isEdit}
+                disabled={sensitiveLocked}
+                title={
+                  sensitiveLocked
+                    ? "Only an Admin can set a new password"
+                    : undefined
+                }
                 autoComplete="new-password"
               />
               <button
                 type="button"
+                disabled={sensitiveLocked}
                 onClick={() => setShowPassword((v) => !v)}
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
                 aria-label={showPassword ? "Hide password" : "Show password"}
