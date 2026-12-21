@@ -50,11 +50,14 @@ export function LoginForm() {
     } catch (err: any) {
       const status = err.response?.status;
       const serverMessage = err.response?.data?.message;
-      setError(
-        status === 429
+      // Prefer the server's message (it carries the exact lockout time);
+      // fall back to context-appropriate text.
+      const fallback = !err.response
+        ? 'Cannot reach the server. Check your connection and try again.'
+        : status === 429
           ? 'Too many attempts. Please wait a minute and try again.'
-          : serverMessage || 'Invalid credentials',
-      );
+          : 'Invalid credentials';
+      setError(serverMessage || fallback);
     } finally {
       setLoading(false);
     }
