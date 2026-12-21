@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { BadgePill } from "@/components/common/BadgePill";
-import { useCart } from "@/contexts/CartContext";
 import { useMenuItems } from "@/hooks/queries/useMenu";
 import { getFullImageUrl } from "@/lib/imageUtils";
+import {
+  ONLINE_CART_CHANGED_EVENT,
+  readOnlineCartQuantity,
+  requestOpenOnlineCart,
+} from "@/lib/onlineCart";
 import {
   Menu,
   X,
   ShoppingBag,
-  Minus,
-  Plus,
-  Trash2,
   MapPin,
   Clock,
   Phone,
@@ -27,13 +28,27 @@ function isAppPath(href: string) {
 export default function LandingPage() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [cartOpen, setCartOpen] = useState(false);
 
-  const { cart, updateQuantity, removeFromCart } = useCart();
+  // The customer cart lives in OnlineOrderSection (streetpos_online_cart);
+  // the header mirrors its count and opens its drawer.
+  const [onlineCartCount, setOnlineCartCount] =
+    useState(readOnlineCartQuantity);
   const { data: menu = [], isLoading } = useMenuItems();
 
-  const cartCount = cart.reduce((s: number, i: any) => s + i.quantity, 0);
-  const cartTotal = cart.reduce((s: number, i: any) => s + i.itemTotal, 0);
+  useEffect(() => {
+    const sync = () => setOnlineCartCount(readOnlineCartQuantity());
+    window.addEventListener(ONLINE_CART_CHANGED_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(ONLINE_CART_CHANGED_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  const openOnlineCart = () => {
+    requestOpenOnlineCart();
+    document.getElementById("order")?.scrollIntoView({ behavior: "smooth" });
+  };
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -110,14 +125,14 @@ export default function LandingPage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setCartOpen(true)}
+              onClick={openOnlineCart}
               className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-zinc-600 transition hover:bg-amber-50 hover:text-amber-700"
               aria-label="Open cart"
             >
               <ShoppingBag className="h-5 w-5" />
-              {cartCount > 0 && (
+              {onlineCartCount > 0 && (
                 <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-600 px-1.5 text-xs font-bold text-white">
-                  {cartCount}
+                  {onlineCartCount}
                 </span>
               )}
             </button>
@@ -420,138 +435,6 @@ export default function LandingPage() {
           </p>
         </div>
       </footer>
-
-      {/* ========== CART DRAWER ========== */}
-      <div
-        className={cn(
-          "fixed inset-0 z-[60] bg-black/35 backdrop-blur-sm transition-opacity duration-300",
-          cartOpen ? "opacity-100" : "pointer-events-none opacity-0",
-        )}
-        onClick={() => setCartOpen(false)}
-      />
-
-      <aside
-        className={cn(
-          "fixed right-0 top-0 z-[70] flex h-full w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 ease-out",
-          cartOpen ? "translate-x-0" : "translate-x-full",
-        )}
-      >
-        <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-50">
-              <ShoppingBag className="h-4 w-4 text-amber-700" />
-            </div>
-            <div>
-              <h2 className="font-heading text-lg font-semibold tracking-tight">
-                Your Order
-              </h2>
-              {cartCount > 0 && (
-                <p className="text-xs text-zinc-500">
-                  {cartCount} item{cartCount > 1 ? "s" : ""}
-                </p>
-              )}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setCartOpen(false)}
-            className="rounded-xl p-2 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
-          {cart.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-zinc-50">
-                <ShoppingBag className="h-7 w-7 text-zinc-300" />
-              </div>
-              <p className="text-sm font-medium text-zinc-500">
-                Your cart is empty
-              </p>
-              <p className="max-w-[200px] text-xs text-zinc-400">
-                Add something delicious from the menu to get started
-              </p>
-            </div>
-          ) : (
-            cart.map((item: any, idx: number) => (
-              <div
-                key={`${item.id}-${idx}`}
-                className="rounded-2xl border border-zinc-100 bg-zinc-50/70 p-4"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium leading-snug text-zinc-900">
-                      {item.name}
-                    </p>
-                    {item.selectedOptionLabels?.length > 0 && (
-                      <p className="mt-1 text-xs text-zinc-500">
-                        {item.selectedOptionLabels.join(" · ")}
-                      </p>
-                    )}
-                    <p className="mt-1.5 text-sm font-semibold text-amber-700">
-                      ₱{item.itemTotal.toFixed(2)}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeFromCart(idx)}
-                    className="shrink-0 rounded-lg p-1.5 text-zinc-400 transition hover:bg-red-50 hover:text-red-500"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div className="mt-3 flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="h-8 w-8 rounded-xl border-zinc-200"
-                    onClick={() =>
-                      updateQuantity(idx, Math.max(1, item.quantity - 1))
-                    }
-                    disabled={item.quantity <= 1}
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </Button>
-                  <span className="w-8 text-center text-sm font-semibold tabular-nums">
-                    {item.quantity}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="h-8 w-8 rounded-xl border-zinc-200"
-                    onClick={() => updateQuantity(idx, item.quantity + 1)}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {cart.length > 0 && (
-          <div className="border-t border-zinc-100 bg-white px-5 py-5">
-            <div className="mb-4 flex items-end justify-between">
-              <span className="text-sm text-zinc-500">Total</span>
-              <span className="font-heading text-2xl font-semibold tracking-tight">
-                ₱{cartTotal.toFixed(2)}
-              </span>
-            </div>
-            <Button
-              className="h-12 w-full rounded-2xl bg-amber-600 text-base font-semibold shadow-lg shadow-amber-200/40 hover:bg-amber-700"
-              onClick={() => {
-                setCartOpen(false);
-                scrollTo("order");
-              }}
-            >
-              Continue to Checkout
-            </Button>
-          </div>
-        )}
-      </aside>
     </div>
   );
 }

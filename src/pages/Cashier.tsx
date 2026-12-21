@@ -697,6 +697,9 @@ export default function CashierPage() {
           }
         }}
         onPrint={() => printReceipt()}
+        onRetryReceipt={() => {
+          if (completedOrderId) void showReceiptForOrder(completedOrderId);
+        }}
         onFinishWithoutReceipt={finishWithoutReceipt}
       />
     </div>

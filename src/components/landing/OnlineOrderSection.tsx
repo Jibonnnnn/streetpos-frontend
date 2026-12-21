@@ -11,6 +11,11 @@ import {
   type PickupSlotsResponse,
 } from "@/services/orders.service";
 import { getFullImageUrl } from "@/lib/imageUtils";
+import {
+  ONLINE_CART_KEY,
+  OPEN_ONLINE_CART_EVENT,
+  notifyOnlineCartChanged,
+} from "@/lib/onlineCart";
 import { usePagination } from "@/hooks/usePagination";
 import { toast } from "sonner";
 import {
@@ -106,7 +111,7 @@ export function OnlineOrderSection({
   const [loading, setLoading] = useState(true);
   const [cart, setCart] = useState<OnlineCartItem[]>(() => {
     try {
-      const saved = localStorage.getItem('streetpos_online_cart');
+      const saved = localStorage.getItem(ONLINE_CART_KEY);
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -161,11 +166,20 @@ export function OnlineOrderSection({
 
   useEffect(() => {
     try {
-      localStorage.setItem('streetpos_online_cart', JSON.stringify(cart));
+      localStorage.setItem(ONLINE_CART_KEY, JSON.stringify(cart));
+      // Keep the landing header badge in sync with this cart.
+      notifyOnlineCartChanged();
     } catch {
       // ignore
     }
   }, [cart]);
+
+  // The landing header's cart button asks us to open this cart drawer.
+  useEffect(() => {
+    const openCart = () => setShowCart(true);
+    window.addEventListener(OPEN_ONLINE_CART_EVENT, openCart);
+    return () => window.removeEventListener(OPEN_ONLINE_CART_EVENT, openCart);
+  }, []);
 
   const cartTotals = useMemo(() => {
     const quantity = cart.reduce((s, c) => s + c.quantity, 0);
