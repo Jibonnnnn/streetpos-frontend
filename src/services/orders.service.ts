@@ -83,6 +83,8 @@ export const ordersService = {
     headers: { "Content-Type": "application/json" },
   }),
 
+  cancelOrder: (id: number) => api.put(`/orders/${id}/cancel`),
+
   trackOrder: (orderNumber: string) =>
   api.get(`/orders/track/${encodeURIComponent(orderNumber.trim())}`),
 };

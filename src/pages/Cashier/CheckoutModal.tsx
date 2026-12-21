@@ -35,6 +35,7 @@ type Props = {
   onClose: () => void;
   onDownloadPdf: () => void;
   onPrint: () => void;
+  onRetryReceipt: () => void;
   onFinishWithoutReceipt: () => void;
 };
 
@@ -60,6 +61,7 @@ export function CheckoutModal({
   onClose,
   onDownloadPdf,
   onPrint,
+  onRetryReceipt,
   onFinishWithoutReceipt,
 }: Props) {
   if (!open) return null;
@@ -123,6 +125,27 @@ export function CheckoutModal({
             </Button>
             <Button
               variant="ghost"
+              className="h-11 w-full"
+              onClick={onFinishWithoutReceipt}
+            >
+              Close
+            </Button>
+          </div>
+        </div>
+      ) : completedOrderId ? (
+        // The order is done but the receipt could not be fetched: never fall
+        // back to the payment form under an "Order Complete" title.
+        <div className="space-y-4 py-8 text-center">
+          <p className="font-semibold">Receipt unavailable</p>
+          <p className="text-sm text-muted-foreground">
+            The order was saved, but its receipt could not be loaded.
+          </p>
+          <div className="flex flex-col gap-2">
+            <Button className="h-11 w-full" onClick={onRetryReceipt}>
+              Retry
+            </Button>
+            <Button
+              variant="outline"
               className="h-11 w-full"
               onClick={onFinishWithoutReceipt}
             >

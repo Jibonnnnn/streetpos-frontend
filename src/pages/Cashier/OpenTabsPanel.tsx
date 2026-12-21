@@ -2,7 +2,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BadgePill } from "@/components/common/BadgePill";
 import { Pagination } from "@/components/common/Pagination";
-import { CreditCard, Loader2, RefreshCw } from "lucide-react";
+import { CreditCard, Loader2, RefreshCw, XCircle } from "lucide-react";
+import { confirmAndCancelOrder } from "@/lib/orderCancel";
+import { isManagerOrAdmin } from "@/lib/roles";
 import type { OrderResponse } from "@/types";
 
 type PageState = {
@@ -34,6 +36,18 @@ export function OpenTabsPanel({
   onRefresh,
   onSettle,
 }: Props) {
+  const canVoid = isManagerOrAdmin();
+
+  const voidTab = async (order: OrderResponse) => {
+    // A tab is always checked out (stock deducted) - override + restore path.
+    const done = await confirmAndCancelOrder(order, {
+      isOnline,
+      isCheckedOut: true,
+      isManager: canVoid,
+    });
+    if (done) onRefresh();
+  };
+
   return (
     <Card className="border-border/40 bg-white/90 shadow-sm">
       <CardContent className="p-5 md:p-6">
@@ -118,6 +132,17 @@ export function OpenTabsPanel({
                       <CreditCard className="mr-2 h-4 w-4" />
                       Settle
                     </Button>
+                    {canVoid && (
+                      <Button
+                        variant="outline"
+                        className="rounded-2xl text-red-600"
+                        disabled={!isOnline}
+                        onClick={() => voidTab(order)}
+                      >
+                        <XCircle className="mr-2 h-4 w-4" />
+                        Void
+                      </Button>
+                    )}
                   </div>
                 </div>
               ))}

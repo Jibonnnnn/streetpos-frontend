@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BadgePill } from "@/components/common/BadgePill";
 import { Pagination } from "@/components/common/Pagination";
-import { CreditCard, Loader2, RefreshCw } from "lucide-react";
+import { CreditCard, Loader2, RefreshCw, XCircle } from "lucide-react";
 import { ordersService } from "@/services/orders.service";
 import { toast } from "sonner";
+import { getApiErrorMessage } from "@/lib/apiError";
+import { confirmAndCancelOrder } from "@/lib/orderCancel";
+import { isManagerOrAdmin } from "@/lib/roles";
 import type { OrderResponse } from "@/types";
 
 type PageState = {
@@ -48,8 +51,29 @@ export function OnlineOrdersPanel({
       await ordersService.updateStatus(id, status);
       toast.success(`${label} – customer notified via SMS`);
       onRefresh();
-    } catch {
-      toast.error(`Failed to mark as ${status}`);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, `Failed to mark as ${status}`));
+    }
+  };
+
+  // Synchronous re-entry guard: a double-click must not send two cancels.
+  const cancelInFlightRef = useRef(false);
+
+  const cancelOrder = async (order: OrderResponse) => {
+    if (cancelInFlightRef.current) return;
+    cancelInFlightRef.current = true;
+    try {
+      const done = await confirmAndCancelOrder(order, {
+        isOnline,
+        // Matches the backend: a payment method means paid/checked-out
+        // (Pay-Later tabs are Pending but already deducted) → override.
+        isCheckedOut:
+          order.status === "Completed" || order.paymentMethod != null,
+        isManager: isManagerOrAdmin(),
+      });
+      if (done) onRefresh();
+    } finally {
+      cancelInFlightRef.current = false;
     }
   };
 
@@ -201,6 +225,20 @@ export function OnlineOrdersPanel({
                             >
                               <CreditCard className="mr-2 h-4 w-4" />
                               Checkout
+                            </Button>
+                          )}
+                          {order.status !== "Cancelled" && (
+                            <Button
+                              variant="outline"
+                              className="rounded-2xl text-red-600"
+                              disabled={!isOnline}
+                              onClick={() => cancelOrder(order)}
+                            >
+                              <XCircle className="mr-2 h-4 w-4" />
+                              {order.status === "Completed" ||
+                              order.paymentMethod != null
+                                ? "Void"
+                                : "Cancel"}
                             </Button>
                           )}
                         </div>
