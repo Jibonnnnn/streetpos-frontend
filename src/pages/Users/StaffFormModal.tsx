@@ -180,7 +180,11 @@ export function StaffFormModal({
         // verification is inconclusive we warn instead of claiming success.
         const roleChanged =
           isAdmin && normalizeRole(formData.role) !== normalizeRole(user!.role);
-        let roleVerification: "verified" | "mismatch" | "unverified" = "verified";
+        let roleVerification:
+          | "not-applicable"
+          | "verified"
+          | "mismatch"
+          | "unverified" = "not-applicable";
         if (roleChanged) {
           roleVerification = "unverified";
           try {
@@ -203,23 +207,31 @@ export function StaffFormModal({
           }
         }
 
-        if (roleVerification === "mismatch") {
+        // One outcome derivation for all toasts below: no-role-change counts
+        // as clean (nothing to verify); mismatch/unverified are problems.
+        const roleIsClean =
+          roleVerification === "verified" ||
+          roleVerification === "not-applicable";
+        const roleProblem =
+          roleVerification === "mismatch" ? "mismatch" : roleVerification === "unverified" ? "unverified" : null;
+
+        if (roleProblem === "mismatch") {
           toast.error(
             "Staff updated, but the role change did not apply. Please review the account and try again.",
           );
-        } else if (roleVerification === "unverified") {
+        } else if (roleProblem === "unverified") {
           toast.warning(
             "Staff updated, but the role change could not be verified. Please review the account before signing in as them.",
           );
         }
 
-        if (
-          isSelfEdit &&
-          ((roleChanged && roleVerification === "verified") || newPassword)
-        ) {
+        // Fail closed on self role changes: ANY attempted self role change
+        // (verified or not) forces re-login, since the server may have
+        // applied it and this session's JWT claims would be stale.
+        if (isSelfEdit && (roleChanged || newPassword)) {
           // BUG-02: own role/password changed — stale token claims. Force
           // re-login so the new role/password actually takes effect.
-          if (roleVerification === "verified") {
+          if (roleIsClean) {
             toast.success(
               "Your account has been updated. Please sign in again to continue.",
             );
@@ -229,7 +241,7 @@ export function StaffFormModal({
           return;
         }
 
-        if (roleVerification === "verified") {
+        if (roleIsClean) {
           toast.success(
             newPassword
               ? "Staff updated and password changed successfully!"

@@ -42,6 +42,8 @@ export const ADMIN_ACCOUNT_DEACTIVATE_BLOCKED_MESSAGE =
   "Only an Admin can deactivate Admin accounts";
 export const CREATE_STAFF_BLOCKED_MESSAGE =
   "Only an Admin can create staff accounts with a role and password.";
+export const STAFF_NOT_FOUND_MESSAGE =
+  "Staff member not found. Refresh the list and try again.";
 
 /** True when the currently signed-in user is an Admin. */
 export function isCurrentAdmin(currentRole?: AppRole | null): boolean {

@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/layout";
 import { StaffTable, StaffFormModal } from "./Users/index";
 import {
   ADMIN_ACCOUNT_DEACTIVATE_BLOCKED_MESSAGE,
+  STAFF_NOT_FOUND_MESSAGE,
   canDeactivateStaff,
   getStoredRole,
 } from "@/lib/roles";
@@ -68,7 +69,11 @@ export default function UsersPage() {
     // Fail closed: if the target isn't in the local list (stale/tampered
     // call), don't hit the API at all.
     const target = users.find((u) => u.id === id);
-    if (!target || !canDeactivateStaff(getStoredRole(), target.role)) {
+    if (!target) {
+      toast.error(STAFF_NOT_FOUND_MESSAGE);
+      return;
+    }
+    if (!canDeactivateStaff(getStoredRole(), target.role)) {
       toast.error(ADMIN_ACCOUNT_DEACTIVATE_BLOCKED_MESSAGE);
       return;
     }
