@@ -176,51 +176,60 @@ export function StaffFormModal({
         await usersService.updateUser(userId, payload);
 
         // Verify the role actually stuck: re-fetch (no getById in
-        // users.service — use getUsers and find by id). Best-effort.
-        let roleDidNotApply = false;
-        try {
-          const res = await usersService.getUsers();
-          const list = (res.data ?? []) as Array<Record<string, unknown>>;
-          const fresh = list.find(
-            (u) =>
-              Number(u.id ?? u.Id ?? u.userId ?? 0) === userId,
-          );
-          const freshRole = fresh
-            ? normalizeRole((fresh.role ?? fresh.Role) as string | undefined)
-            : null;
-          if (
-            freshRole &&
-            freshRole !== normalizeRole(payload.role as string)
-          ) {
-            roleDidNotApply = true;
+        // users.service — use getUsers and find by id). Fail closed: when
+        // verification is inconclusive we warn instead of claiming success.
+        const roleChanged =
+          isAdmin && normalizeRole(formData.role) !== normalizeRole(user!.role);
+        let roleVerification: "verified" | "mismatch" | "unverified" = "verified";
+        if (roleChanged) {
+          roleVerification = "unverified";
+          try {
+            const res = await usersService.getUsers();
+            const list = (res.data ?? []) as Array<Record<string, unknown>>;
+            const fresh = list.find(
+              (u) => Number(u.id ?? u.Id ?? u.userId ?? 0) === userId,
+            );
+            const freshRole = fresh
+              ? normalizeRole((fresh.role ?? fresh.Role) as string | undefined)
+              : null;
+            if (freshRole) {
+              roleVerification =
+                freshRole === normalizeRole(payload.role as string)
+                  ? "verified"
+                  : "mismatch";
+            }
+          } catch {
+            // stays "unverified" — surfaced below, not swallowed as success
           }
-        } catch {
-          // Verification is best-effort; keep the normal success flow.
         }
 
-        if (roleDidNotApply) {
+        if (roleVerification === "mismatch") {
           toast.error(
             "Staff updated, but the role change did not apply. Please review the account and try again.",
           );
+        } else if (roleVerification === "unverified") {
+          toast.warning(
+            "Staff updated, but the role change could not be verified. Please review the account before signing in as them.",
+          );
         }
 
-        const roleChanged =
-          isAdmin && normalizeRole(formData.role) !== normalizeRole(user!.role);
         if (
           isSelfEdit &&
-          ((roleChanged && !roleDidNotApply) || newPassword)
+          ((roleChanged && roleVerification === "verified") || newPassword)
         ) {
           // BUG-02: own role/password changed — stale token claims. Force
           // re-login so the new role/password actually takes effect.
-          toast.success(
-            "Your account has been updated. Please sign in again to continue.",
-          );
+          if (roleVerification === "verified") {
+            toast.success(
+              "Your account has been updated. Please sign in again to continue.",
+            );
+          }
           logout();
           navigate("/login", { replace: true });
           return;
         }
 
-        if (!roleDidNotApply) {
+        if (roleVerification === "verified") {
           toast.success(
             newPassword
               ? "Staff updated and password changed successfully!"

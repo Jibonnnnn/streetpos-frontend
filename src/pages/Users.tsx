@@ -65,8 +65,10 @@ export default function UsersPage() {
 
   const handleDeactivate = async (id: number) => {
     // Defense-in-depth: non-Admins cannot deactivate Admin accounts.
+    // Fail closed: if the target isn't in the local list (stale/tampered
+    // call), don't hit the API at all.
     const target = users.find((u) => u.id === id);
-    if (target && !canDeactivateStaff(getStoredRole(), target.role)) {
+    if (!target || !canDeactivateStaff(getStoredRole(), target.role)) {
       toast.error(ADMIN_ACCOUNT_DEACTIVATE_BLOCKED_MESSAGE);
       return;
     }
