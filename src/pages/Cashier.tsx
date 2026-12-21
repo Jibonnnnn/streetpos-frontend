@@ -563,7 +563,11 @@ export default function CashierPage() {
           loading={openTabsLoading}
           tabsPage={tabsPage}
           isOnline={isOnline}
-          onRefresh={fetchOpenTabs}
+          onRefresh={() => {
+            // Cancels change stock + recent-order rows: refresh both.
+            fetchOpenTabs();
+            void refetchOrders();
+          }}
           onSettle={openSettleCheckout}
         />
       ) : posTab === "online" ? (
@@ -572,7 +576,10 @@ export default function CashierPage() {
           loading={onlineLoading}
           onlinePage={onlinePage}
           isOnline={isOnline}
-          onRefresh={fetchOnlineOrders}
+          onRefresh={() => {
+            fetchOnlineOrders();
+            void refetchOrders();
+          }}
           onCheckout={openOnlineCheckout}
         />
       ) : (

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BadgePill } from "@/components/common/BadgePill";
@@ -7,6 +7,7 @@ import { CreditCard, Loader2, RefreshCw, XCircle } from "lucide-react";
 import { ordersService } from "@/services/orders.service";
 import { toast } from "sonner";
 import { getApiErrorMessage } from "@/lib/apiError";
+import { confirmAndCancelOrder } from "@/lib/orderCancel";
 import { isManagerOrAdmin } from "@/lib/roles";
 import type { OrderResponse } from "@/types";
 
@@ -55,28 +56,24 @@ export function OnlineOrdersPanel({
     }
   };
 
+  // Synchronous re-entry guard: a double-click must not send two cancels.
+  const cancelInFlightRef = useRef(false);
+
   const cancelOrder = async (order: OrderResponse) => {
-    if (!isOnline) {
-      toast.error("This action needs an internet connection.");
-      return;
-    }
-    const isCompleted = order.status === "Completed";
-    if (isCompleted && !isManagerOrAdmin()) {
-      toast.error("Only a Manager or Admin can void a completed order.");
-      return;
-    }
-    const confirmed = confirm(
-      isCompleted
-        ? `Void COMPLETED order ${order.orderNumber} (₱${(order.total || 0).toFixed(2)})? Deducted stock will be restored; the refund must be processed manually.`
-        : `Cancel order ${order.orderNumber}?`,
-    );
-    if (!confirmed) return;
+    if (cancelInFlightRef.current) return;
+    cancelInFlightRef.current = true;
     try {
-      await ordersService.cancelOrder(order.id);
-      toast.success("Order cancelled.");
-      onRefresh();
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to cancel order."));
+      const done = await confirmAndCancelOrder(order, {
+        isOnline,
+        // Matches the backend: a payment method means paid/checked-out
+        // (Pay-Later tabs are Pending but already deducted) → override.
+        isCheckedOut:
+          order.status === "Completed" || order.paymentMethod != null,
+        isManager: isManagerOrAdmin(),
+      });
+      if (done) onRefresh();
+    } finally {
+      cancelInFlightRef.current = false;
     }
   };
 
@@ -238,7 +235,10 @@ export function OnlineOrdersPanel({
                               onClick={() => cancelOrder(order)}
                             >
                               <XCircle className="mr-2 h-4 w-4" />
-                              {order.status === "Completed" ? "Void" : "Cancel"}
+                              {order.status === "Completed" ||
+                              order.paymentMethod != null
+                                ? "Void"
+                                : "Cancel"}
                             </Button>
                           )}
                         </div>

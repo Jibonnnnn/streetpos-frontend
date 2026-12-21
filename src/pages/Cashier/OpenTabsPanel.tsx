@@ -3,10 +3,8 @@ import { Button } from "@/components/ui/button";
 import { BadgePill } from "@/components/common/BadgePill";
 import { Pagination } from "@/components/common/Pagination";
 import { CreditCard, Loader2, RefreshCw, XCircle } from "lucide-react";
-import { ordersService } from "@/services/orders.service";
-import { getApiErrorMessage } from "@/lib/apiError";
+import { confirmAndCancelOrder } from "@/lib/orderCancel";
 import { isManagerOrAdmin } from "@/lib/roles";
-import { toast } from "sonner";
 import type { OrderResponse } from "@/types";
 
 type PageState = {
@@ -41,19 +39,13 @@ export function OpenTabsPanel({
   const canVoid = isManagerOrAdmin();
 
   const voidTab = async (order: OrderResponse) => {
-    if (
-      !confirm(
-        `Void tab ${order.orderNumber} (₱${(order.total || 0).toFixed(2)})? Deducted stock will be restored; any payment already collected must be refunded manually.`,
-      )
-    )
-      return;
-    try {
-      await ordersService.cancelOrder(order.id);
-      toast.success("Tab voided.");
-      onRefresh();
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, "Failed to void tab."));
-    }
+    // A tab is always checked out (stock deducted) - override + restore path.
+    const done = await confirmAndCancelOrder(order, {
+      isOnline,
+      isCheckedOut: true,
+      isManager: canVoid,
+    });
+    if (done) onRefresh();
   };
 
   return (

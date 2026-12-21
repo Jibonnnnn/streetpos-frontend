@@ -85,7 +85,7 @@ export interface OrderResponse {
   total: number;
   createdAt: string;
   completedAt?: string;
-  paymentMethod?: "Cash" | "GCash" | "Maya" | "Card" | "Other";
+  paymentMethod?: "Cash" | "GCash" | "Maya" | "Card" | "Other" | "PayLater";
   amountTendered?: number;
   changeDue?: number;
   transactionReference?: string;
