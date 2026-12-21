@@ -30,6 +30,111 @@ export function getStoredToken(): string | null {
   return localStorage.getItem("token") || localStorage.getItem("accessToken");
 }
 
+// --- Shared staff role policy + JWT identity (defense-in-depth only;
+// the backend enforces these rules — localStorage guards are not tamper-proof) ---
+
+export const ROLE_CHANGE_LOCKED_MESSAGE = "Only an Admin can change roles.";
+export const PASSWORD_CHANGE_LOCKED_MESSAGE =
+  "Only an Admin can set a new password.";
+export const ADMIN_ACCOUNT_EDIT_BLOCKED_MESSAGE =
+  "Only an Admin can edit Admin accounts";
+export const ADMIN_ACCOUNT_DEACTIVATE_BLOCKED_MESSAGE =
+  "Only an Admin can deactivate Admin accounts";
+export const CREATE_STAFF_BLOCKED_MESSAGE =
+  "Only an Admin can create staff accounts with a role and password.";
+
+/** True when the currently signed-in user is an Admin. */
+export function isCurrentAdmin(currentRole?: AppRole | null): boolean {
+  return (currentRole ?? getStoredRole()) === "Admin";
+}
+
+/** Non-Admins may not edit/deactivate Admin accounts (same policy for both). */
+export function canEditStaff(
+  currentRole: AppRole | null | undefined,
+  targetRole: string | null | undefined,
+): boolean {
+  if (!currentRole) return false;
+  if (normalizeRole(currentRole) === "Admin") return true;
+  return normalizeRole(targetRole) !== "Admin";
+}
+
+export function canDeactivateStaff(
+  currentRole: AppRole | null | undefined,
+  targetRole: string | null | undefined,
+): boolean {
+  return canEditStaff(currentRole, targetRole);
+}
+
+/** Role/password fields are locked when editing while not an Admin. */
+export function roleAndPasswordLocked(
+  isEdit: boolean,
+  currentRole?: AppRole | null,
+): boolean {
+  return isEdit && !isCurrentAdmin(currentRole);
+}
+
+/** Typed JWT claims (only the identity claims this app reads). */
+export interface JwtClaims {
+  sub?: string | number;
+  nameid?: string | number;
+  email?: string;
+  "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"?:
+    | string
+    | number;
+  "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"?: string;
+  [key: string]: unknown;
+}
+
+const NAME_IDENTIFIER_CLAIM =
+  "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier";
+const EMAIL_CLAIM =
+  "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress";
+
+export function getJwtClaims(): JwtClaims | null {
+  try {
+    const payload = getStoredToken()?.split(".")[1];
+    if (!payload) return null;
+    return JSON.parse(
+      atob(payload.replace(/-/g, "+").replace(/_/g, "/")),
+    ) as JwtClaims;
+  } catch {
+    return null;
+  }
+}
+
+/** Current user id from JWT sub/nameid claims, or null. */
+export function getCurrentUserId(): number | null {
+  const claims = getJwtClaims();
+  const idClaim = claims?.sub ?? claims?.nameid ?? claims?.[NAME_IDENTIFIER_CLAIM];
+  const id = Number(idClaim);
+  return idClaim != null && Number.isFinite(id) && id ? id : null;
+}
+
+/** Current user email from JWT email claim, or null. */
+export function getCurrentEmail(): string | null {
+  const claims = getJwtClaims();
+  const emailClaim = claims?.email ?? claims?.[EMAIL_CLAIM];
+  return typeof emailClaim === "string" && emailClaim ? emailClaim : null;
+}
+
+/**
+ * Identity is matched by id/email claims ONLY (no fullName equality).
+ * Returns false when neither claim is present/matching.
+ */
+export function isSelfUser(user: { id: number; email: string }): boolean {
+  const currentId = getCurrentUserId();
+  if (currentId != null && currentId === Number(user.id)) return true;
+  const currentEmail = getCurrentEmail();
+  if (
+    currentEmail &&
+    user.email &&
+    currentEmail.trim().toLowerCase() === user.email.trim().toLowerCase()
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /** Default landing page after login (and when role is denied a page). */
 export function homePathForRole(role: AppRole | null): string {
   switch (role) {
