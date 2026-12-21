@@ -15,6 +15,8 @@ import PromotionsPage from "@/pages/Promotions";
 import AddonsPage from "@/pages/Addons";
 import { getStoredRole, getStoredToken, homePathForRole } from "@/lib/roles";
 import OrderTrackingPage from "@/pages/OrderTracking";
+import ForgotPasswordPage from "@/pages/ForgotPassword";
+import ResetPasswordPage from "@/pages/ResetPassword";
 
 function CatchAllRedirect() {
   const token = getStoredToken();
@@ -31,6 +33,8 @@ export function AppRouter() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/track" element={<OrderTrackingPage />} />
         <Route path="/login" element={<LoginForm />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
         {/* Authenticated app shell */}
         <Route element={<AppLayout />}>

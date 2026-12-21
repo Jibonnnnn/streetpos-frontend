@@ -14,8 +14,10 @@ import {
   Menu,
   X,
   Tags,
+  KeyRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -213,6 +215,7 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
 
   // ===== OPTION A FIX =====
   // Read user info from localStorage (same source as ProtectedRoute & LoginForm)
@@ -310,6 +313,16 @@ export default function AppLayout() {
                   <p className="truncate font-medium">{user.fullName}</p>
                   <p className="text-xs capitalize text-zinc-500">{user.role}</p>
                 </div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 rounded-xl"
+                  onClick={() => setIsChangePasswordOpen(true)}
+                  title="Change password"
+                  aria-label="Change password"
+                >
+                  <KeyRound className="h-4 w-4" />
+                </Button>
               </div>
             </div>
           )}
@@ -447,6 +460,14 @@ export default function AppLayout() {
               <Button
                 variant="outline"
                 className="w-full justify-start gap-2 rounded-2xl border-zinc-200/80 bg-white/70 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900/60"
+                onClick={() => setIsChangePasswordOpen(true)}
+              >
+                <KeyRound className="h-4 w-4" />
+                Change Password
+              </Button>
+              <Button
+                variant="outline"
+                className="w-full justify-start gap-2 rounded-2xl border-zinc-200/80 bg-white/70 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900/60"
                 onClick={handleSignOut}
               >
                 <LogOut className="h-4 w-4" />
@@ -456,6 +477,11 @@ export default function AppLayout() {
           </aside>
         </div>
       )}
+
+      <ChangePasswordDialog
+        open={isChangePasswordOpen}
+        onClose={() => setIsChangePasswordOpen(false)}
+      />
     </div>
   );
 }

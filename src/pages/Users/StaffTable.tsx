@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { BadgePill } from "@/components/common/BadgePill";
 import { DataTable } from "@/components/common/DataTable";
-import { Edit, Trash2 } from "lucide-react";
+import { Edit, KeyRound, Trash2 } from "lucide-react";
 import type { User } from "@/types";
 import {
   ADMIN_ACCOUNT_DEACTIVATE_BLOCKED_MESSAGE,
@@ -16,6 +16,7 @@ type StaffTableProps = {
   loading: boolean;
   onEdit: (user: User) => void;
   onDeactivate: (id: number) => void;
+  onResetLink: (user: User) => void;
 };
 
 export function StaffTable({
@@ -23,6 +24,7 @@ export function StaffTable({
   loading,
   onEdit,
   onDeactivate,
+  onResetLink,
 }: StaffTableProps) {
   const currentRole = getStoredRole();
   const columns = [
@@ -103,6 +105,26 @@ export function StaffTable({
           >
             <Edit className="h-4 w-4" />
           </Button>
+          {user.isActive && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onResetLink(user)}
+              disabled={editDisabled}
+              title={
+                editDisabled
+                  ? ADMIN_ACCOUNT_EDIT_BLOCKED_MESSAGE
+                  : "Copy password reset link"
+              }
+              aria-label={
+                editDisabled
+                  ? ADMIN_ACCOUNT_EDIT_BLOCKED_MESSAGE
+                  : "Copy password reset link"
+              }
+            >
+              <KeyRound className="h-4 w-4" />
+            </Button>
+          )}
           {user.isActive && (
             <Button
               variant="outline"
