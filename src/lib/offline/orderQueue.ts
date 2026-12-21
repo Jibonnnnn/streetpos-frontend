@@ -14,7 +14,7 @@ import {
   type QueuedOrder,
 } from "./db";
 
-function uuid(): string {
+export function uuid(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
     return crypto.randomUUID();
   }

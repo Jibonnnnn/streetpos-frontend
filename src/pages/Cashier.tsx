@@ -24,6 +24,7 @@ import { ordersService } from "@/services/orders.service";
 import { promotionService } from "@/services/promotion.service";
 import { addonService } from "@/services/addon.service";
 import { saveMenuCache } from "@/lib/offline/menuCache";
+import { uuid } from "@/lib/offline/orderQueue";
 import { printReceipt } from "@/lib/printReceipt";
 import { toast } from "sonner";
 import type {
@@ -427,6 +428,10 @@ export default function CashierPage() {
       const orderPayload = {
         tableNumber: "T1",
         customerNotes: "",
+        // Stable key for this sale: if the create response is lost and the
+        // order is retried (offline queue), the server returns the original
+        // order instead of creating a duplicate (FEATURE-03).
+        clientOrderId: uuid(),
         items: cart.map((item) => ({
           menuItemId: item.id,
           quantity: item.quantity,

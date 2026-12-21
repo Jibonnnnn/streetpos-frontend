@@ -73,7 +73,12 @@ async function syncOne(q: QueuedOrder): Promise<"synced" | "failed" | "retry"> {
 
   try {
     if (!serverOrderId) {
-      const createRes = await ordersService.createOrder(q.orderPayload);
+      // Idempotency key on EVERY retry: the queue record id is stable, and
+      // older records (queued before clientOrderId existed) fall back to it.
+      const createRes = await ordersService.createOrder({
+        ...q.orderPayload,
+        clientOrderId: q.orderPayload.clientOrderId ?? q.id,
+      });
       const data = createRes.data as { id?: number; orderNumber?: string };
       if (!data?.id) throw new Error("Server did not return an order id");
       serverOrderId = data.id;
