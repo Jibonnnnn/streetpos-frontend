@@ -138,6 +138,7 @@ export function LoginForm() {
             <Link
               to="/forgot-password"
               className="whitespace-nowrap text-sm font-medium text-amber-700 hover:underline"
+              title="Saves only your email for faster sign-in."
             >
               Forgot password?
             </Link>

@@ -6,9 +6,9 @@ import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/forms/form-field";
 import { authService } from "@/services/auth.service";
 import { getApiErrorMessage } from "@/lib/apiError";
+import { clearAuthStorage } from "@/lib/roles";
 import { validateNewPassword } from "@/lib/validation";
 import { FormError } from "@/components/common/FormError";
-import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 
 type Props = {
@@ -18,7 +18,6 @@ type Props = {
 
 export function ChangePasswordDialog({ open, onClose }: Props) {
   const navigate = useNavigate();
-  const { logout } = useAuth();
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -53,8 +52,9 @@ export function ChangePasswordDialog({ open, onClose }: Props) {
     try {
       await authService.changePassword(currentPassword, newPassword);
       toast.success("Password changed. Please sign in again.");
-      // All sessions were revoked server-side - re-login is required.
-      logout();
+      // All sessions were already revoked server-side - just clear local
+      // storage (no redundant /auth/logout call with a dead token).
+      clearAuthStorage();
       navigate("/login", { replace: true });
     } catch (err) {
       setError(getApiErrorMessage(err, "Could not change the password."));

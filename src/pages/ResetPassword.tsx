@@ -22,7 +22,7 @@ export default function ResetPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const linkValid = Boolean(email && token);
+  const linkValid = Boolean(email.trim() && token.trim());
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -42,5 +42,4 @@ export function formFromUser(user: User): StaffFormData {
   };
 }
 
-// Password policy lives in the shared lib (used by auth pages too).
-export { validatePassword } from "@/lib/validation";
+

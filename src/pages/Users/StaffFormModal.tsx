@@ -22,13 +22,13 @@ import {
   roleAndPasswordLocked as getRoleAndPasswordLocked,
 } from "@/lib/roles";
 import { getApiErrorMessage } from "@/lib/apiError";
+import { validatePassword } from "@/lib/validation";
 import { useAuth } from "@/hooks/useAuth";
 import {
   ROLE_OPTIONS,
   emptyStaffErrors,
   emptyStaffForm,
   formFromUser,
-  validatePassword,
   type StaffFormData,
   type StaffFormErrors,
   type StaffRole,

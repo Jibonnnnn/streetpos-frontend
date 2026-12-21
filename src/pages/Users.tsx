@@ -8,9 +8,11 @@ import { PageHeader } from "@/components/layout";
 import { StaffTable, StaffFormModal } from "./Users/index";
 import {
   ADMIN_ACCOUNT_DEACTIVATE_BLOCKED_MESSAGE,
+  ADMIN_ACCOUNT_EDIT_BLOCKED_MESSAGE,
   STAFF_NOT_FOUND_MESSAGE,
   canDeactivateStaff,
   getStoredRole,
+  isCurrentAdmin,
 } from "@/lib/roles";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { authService } from "@/services/auth.service";
@@ -66,6 +68,11 @@ export default function UsersPage() {
   };
 
   const handleResetLink = async (user: User) => {
+    // Fail closed: same policy as the table (Admin-only credential action).
+    if (!isCurrentAdmin()) {
+      toast.error(ADMIN_ACCOUNT_EDIT_BLOCKED_MESSAGE);
+      return;
+    }
     try {
       const res = await authService.createResetLink(user.id);
       const url = res.data.resetUrl;

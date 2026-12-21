@@ -5,7 +5,6 @@ export {
   emptyStaffForm,
   emptyStaffErrors,
   formFromUser,
-  validatePassword,
   type StaffRole,
   type StaffFormData,
   type StaffFormErrors,

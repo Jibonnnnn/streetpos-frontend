@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authService } from "@/services/auth.service";
 import { getApiErrorMessage } from "@/lib/apiError";
+import { FormError } from "@/components/common/FormError";
 import { ArrowLeft, Loader2, Mail } from "lucide-react";
 
 export default function ForgotPasswordPage() {
@@ -38,21 +39,14 @@ export default function ForgotPasswordPage() {
           <div className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
             <p className="font-medium">Request received.</p>
             <p>
-              If an account exists for that email, a reset link may be issued.
-              If you don't receive one, ask your Manager or Admin to generate it
-              for you from Staff Management (Users → key icon).
+              No email is sent automatically. Ask your Manager or Admin to
+              generate a reset link for you from Staff Management (Users → key
+              icon) and send it to you.
             </p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
-            {error ? (
-              <div
-                role="alert"
-                className="rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-              >
-                {error}
-              </div>
-            ) : null}
+            <FormError message={error} />
             <div className="space-y-2">
               <label className="text-sm font-medium" htmlFor="forgot-email">
                 Email Address
