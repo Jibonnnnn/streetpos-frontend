@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { homePathForRole, normalizeRole } from '@/lib/roles';
+import { homePathForRole, normalizeRole, storeAccessToken } from '@/lib/roles';
 import { authService } from '@/services/auth.service';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,10 +34,11 @@ export function LoginForm() {
       const { token, refreshToken, fullName, role } = response.data;
 
       const normalizedRole = normalizeRole(role) ?? role;
-      localStorage.setItem('token', token);
-      localStorage.setItem('accessToken', token);
+      storeAccessToken(token);
       // Required for silent refresh after the access token expires.
-      if (refreshToken) localStorage.setItem('refreshToken', refreshToken);
+      if (refreshToken) {
+        localStorage.setItem('refreshToken', refreshToken);
+      }
       localStorage.setItem('fullName', fullName);
       localStorage.setItem('userRole', normalizedRole);
 

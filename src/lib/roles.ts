@@ -30,6 +30,25 @@ export function getStoredToken(): string | null {
   return localStorage.getItem("token") || localStorage.getItem("accessToken");
 }
 
+/** Every key that represents a signed-in session (single source of truth). */
+export const AUTH_STORAGE_KEYS = [
+  "token",
+  "accessToken",
+  "refreshToken",
+  "fullName",
+  "userRole",
+] as const;
+
+export function clearAuthStorage() {
+  AUTH_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+}
+
+/** 'token' is what the api client reads; 'accessToken' is the fallback key. */
+export function storeAccessToken(token: string) {
+  localStorage.setItem("token", token);
+  localStorage.setItem("accessToken", token);
+}
+
 // --- Shared staff role policy + JWT identity (defense-in-depth only;
 // the backend enforces these rules — localStorage guards are not tamper-proof) ---
 

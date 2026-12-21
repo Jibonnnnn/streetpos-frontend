@@ -1,29 +1,11 @@
 import axios from 'axios';
 import { REST_API_BASE_URL } from '@/app/config/api';
+import { clearAuthStorage, storeAccessToken } from '@/lib/roles';
 import { toast } from 'sonner';
 
 // 10s was too aggressive for the hosted API (free-tier cold starts + heavy
 // list endpoints measured 5-10s+). Override with VITE_API_TIMEOUT_MS if needed.
 const API_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS) || 30000;
-
-const AUTH_STORAGE_KEYS = [
-  'token',
-  'accessToken',
-  'refreshToken',
-  'fullName',
-  'userRole',
-];
-
-function clearAuthStorage() {
-  AUTH_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
-}
-
-function storeAccessToken(token: string) {
-  // 'token' is what this client reads; 'accessToken' is kept for the
-  // ProtectedRoute/storage helpers that fall back to it.
-  localStorage.setItem('token', token);
-  localStorage.setItem('accessToken', token);
-}
 
 const api = axios.create({
   baseURL: REST_API_BASE_URL,
@@ -66,9 +48,13 @@ async function refreshAccessToken(): Promise<string | null> {
   return token;
 }
 
+let redirecting = false;
+
 function handleSessionExpired() {
   clearAuthStorage();
-  if (window.location.pathname.startsWith('/login')) return;
+  if (redirecting || window.location.pathname.startsWith('/login')) return;
+  // Concurrent 401s all reach this - redirect/notify exactly once.
+  redirecting = true;
   if (!sessionExpiryNotified) {
     sessionExpiryNotified = true;
     toast.error('Session expired. Please login again.');
@@ -91,6 +77,12 @@ api.interceptors.response.use(
       url.includes('/auth/refresh') ||
       url.includes('/auth/logout');
 
+    if (status === 401 && !isAuthRequest && original && original._retried) {
+      // The retried request was rejected too: the session is really gone.
+      handleSessionExpired();
+      return Promise.reject(error);
+    }
+
     if (status === 401 && !isAuthRequest && original && !original._retried) {
       original._retried = true;
       try {
@@ -99,13 +91,24 @@ api.interceptors.response.use(
         });
         const token = await refreshPromise;
         if (token) {
-          original.headers = { ...(original.headers || {}), Authorization: `Bearer ${token}` };
+          // No manual header juggling: the request interceptor reads the
+          // freshly stored token on the retried request.
           return api(original);
         }
-      } catch {
-        // refresh failed - fall through to session expiry
+        // No refresh token at all - nothing to attempt.
+        handleSessionExpired();
+      } catch (refreshErr) {
+        const refreshStatus = (refreshErr as { response?: { status?: number } })
+          ?.response?.status;
+        if (refreshStatus === 400 || refreshStatus === 401 || refreshStatus === 403) {
+          // Server rejected the refresh token: session is over.
+          handleSessionExpired();
+        } else {
+          // Transient failure (offline, timeout, 5xx): keep the session -
+          // the refresh token is still valid, so don't force a re-login.
+          toast.error('Connection problem while renewing your session. Please retry.');
+        }
       }
-      handleSessionExpired();
       return Promise.reject(error);
     }
 
