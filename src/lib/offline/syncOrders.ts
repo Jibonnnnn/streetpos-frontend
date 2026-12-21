@@ -47,14 +47,19 @@ function isClientError(err: unknown): boolean {
  * (e.g. the previous attempt committed but its response was lost). The queued
  * sale already exists server-side, so retrying can never succeed — treat it
  * as synced instead of a permanently failing row (BUG-03).
+ *
+ * Deliberately matches ONLY the checked-out message: "already been
+ * finalized" also covers cancelled orders, which must stay visible as
+ * failures rather than being silently deleted.
  */
-function isAlreadyCheckedOut(err: unknown): boolean {
+function wasAlreadyCheckedOut(err: unknown): boolean {
   if (!isClientError(err)) return false;
-  const msg = errorMessage(err).toLowerCase();
-  return (
-    msg.includes("already been checked out") ||
-    msg.includes("already been finalized")
-  );
+  return errorMessage(err).toLowerCase().includes("already been checked out");
+}
+
+async function markSynced(q: QueuedOrder): Promise<void> {
+  await updateQueuedOrder(q.id, { status: "synced", lastError: undefined });
+  await removeQueuedOrder(q.id);
 }
 
 async function syncOne(q: QueuedOrder): Promise<"synced" | "failed" | "retry"> {
@@ -88,8 +93,7 @@ async function syncOne(q: QueuedOrder): Promise<"synced" | "failed" | "retry"> {
       customerName: q.checkoutPayload.customerName,
     });
 
-    await updateQueuedOrder(q.id, { status: "synced", lastError: undefined });
-    await removeQueuedOrder(q.id);
+    await markSynced(q);
     return "synced";
   } catch (err) {
     if (isNetworkError(err)) {
@@ -99,10 +103,9 @@ async function syncOne(q: QueuedOrder): Promise<"synced" | "failed" | "retry"> {
       });
       return "retry";
     }
-    if (isAlreadyCheckedOut(err)) {
+    if (wasAlreadyCheckedOut(err)) {
       // Server already has this sale: drop the queue row, don't retry-loop.
-      await updateQueuedOrder(q.id, { status: "synced", lastError: undefined });
-      await removeQueuedOrder(q.id);
+      await markSynced(q);
       return "synced";
     }
     if (isClientError(err)) {

@@ -473,9 +473,16 @@ export default function CashierPage() {
           ...checkoutPayload,
         });
       } catch (err) {
-        if (isNetworkError(err)) {
-          // If the order was already created, carry its id so sync retries
-          // checkout on the same order instead of creating a duplicate.
+        const status = (err as { response?: { status?: number } })?.response
+          ?.status;
+        const isClientError =
+          typeof status === "number" && status >= 400 && status < 500;
+        // Queue when the outcome is uncertain: network errors, or any
+        // non-4xx failure after the order was created (5xx, timeout). The
+        // server-side orderId is carried so sync retries checkout on the
+        // SAME order instead of creating a duplicate. A definitive 4xx
+        // rejection is surfaced to the cashier and keeps the cart.
+        if (isNetworkError(err) || (orderId && !isClientError)) {
           await queueAndFinish(orderId);
           return;
         }
