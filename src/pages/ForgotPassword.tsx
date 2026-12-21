@@ -38,9 +38,9 @@ export default function ForgotPasswordPage() {
           <div className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
             <p className="font-medium">Request received.</p>
             <p>
-              If an account exists for that email, a reset link will be sent.
-              Otherwise, ask your Manager or Admin to issue one from Staff
-              Management.
+              If an account exists for that email, a reset link may be issued.
+              If you don't receive one, ask your Manager or Admin to generate it
+              for you from Staff Management (Users → key icon).
             </p>
           </div>
         ) : (

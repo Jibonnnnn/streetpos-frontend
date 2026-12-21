@@ -1,11 +1,13 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authService } from "@/services/auth.service";
 import { getApiErrorMessage } from "@/lib/apiError";
-import { validatePassword } from "@/pages/Users/types";
+import { clearAuthStorage } from "@/lib/roles";
+import { validateNewPassword } from "@/lib/validation";
+import { FormError } from "@/components/common/FormError";
 import { ArrowLeft, KeyRound, Loader2 } from "lucide-react";
 
 export default function ResetPasswordPage() {
@@ -20,25 +22,24 @@ export default function ResetPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const linkValid = useMemo(() => Boolean(email && token), [email, token]);
+  const linkValid = Boolean(email && token);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
-    const policyError = validatePassword(password, true);
+    const policyError = validateNewPassword(password, confirm);
     if (policyError) {
       setError(policyError);
-      return;
-    }
-    if (password !== confirm) {
-      setError("Passwords do not match.");
       return;
     }
 
     setLoading(true);
     try {
       await authService.resetPassword(email, token, password);
+      // The server revoked refresh tokens; drop any local session too so
+      // this browser can't keep acting as the old user.
+      clearAuthStorage();
       navigate("/login", { replace: true });
     } catch (err) {
       setError(getApiErrorMessage(err, "Could not reset the password."));
@@ -70,14 +71,7 @@ export default function ResetPasswordPage() {
               Resetting for <span className="font-medium">{email}</span>
             </p>
 
-            {error ? (
-              <div
-                role="alert"
-                className="rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-              >
-                {error}
-              </div>
-            ) : null}
+            <FormError message={error} />
 
             <div className="space-y-2">
               <label className="text-sm font-medium" htmlFor="new-password">

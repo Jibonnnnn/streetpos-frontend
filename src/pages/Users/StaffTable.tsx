@@ -110,8 +110,17 @@ export function StaffTable({
               variant="outline"
               size="sm"
               onClick={() => onResetLink(user)}
-              title="Copy password reset link"
-              aria-label="Copy password reset link"
+              disabled={editDisabled}
+              title={
+                editDisabled
+                  ? ADMIN_ACCOUNT_EDIT_BLOCKED_MESSAGE
+                  : "Copy password reset link"
+              }
+              aria-label={
+                editDisabled
+                  ? ADMIN_ACCOUNT_EDIT_BLOCKED_MESSAGE
+                  : "Copy password reset link"
+              }
             >
               <KeyRound className="h-4 w-4" />
             </Button>

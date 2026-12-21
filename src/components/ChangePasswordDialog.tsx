@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/forms/form-field";
 import { authService } from "@/services/auth.service";
 import { getApiErrorMessage } from "@/lib/apiError";
-import { validatePassword } from "@/pages/Users/types";
+import { validateNewPassword } from "@/lib/validation";
+import { FormError } from "@/components/common/FormError";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 
@@ -42,13 +43,9 @@ export function ChangePasswordDialog({ open, onClose }: Props) {
     e.preventDefault();
     setError("");
 
-    const policyError = validatePassword(newPassword, true);
+    const policyError = validateNewPassword(newPassword, confirm);
     if (policyError) {
       setError(policyError);
-      return;
-    }
-    if (newPassword !== confirm) {
-      setError("New passwords do not match.");
       return;
     }
 
@@ -75,14 +72,7 @@ export function ChangePasswordDialog({ open, onClose }: Props) {
       className="max-w-md"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {error ? (
-          <div
-            role="alert"
-            className="rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-          >
-            {error}
-          </div>
-        ) : null}
+        <FormError message={error} />
 
         <FormField label="Current password">
           <Input

@@ -67,7 +67,7 @@ export default function UsersPage() {
 
   const handleResetLink = async (user: User) => {
     try {
-      const res = await authService.createResetLink(Number(user.id));
+      const res = await authService.createResetLink(user.id);
       const url = res.data.resetUrl;
       try {
         await navigator.clipboard.writeText(url);
