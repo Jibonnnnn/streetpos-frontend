@@ -50,6 +50,12 @@ export function isCurrentAdmin(currentRole?: AppRole | null): boolean {
   return (currentRole ?? getStoredRole()) === "Admin";
 }
 
+/** Managers and Admins may void paid/checked-out orders (manager override). */
+export function isManagerOrAdmin(currentRole?: AppRole | null): boolean {
+  const role = currentRole ?? getStoredRole();
+  return role === "Admin" || role === "Manager";
+}
+
 /** Non-Admins may not edit/deactivate Admin accounts (same policy for both). */
 export function canEditStaff(
   currentRole: AppRole | null | undefined,

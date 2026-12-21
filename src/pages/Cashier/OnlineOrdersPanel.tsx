@@ -3,9 +3,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BadgePill } from "@/components/common/BadgePill";
 import { Pagination } from "@/components/common/Pagination";
-import { CreditCard, Loader2, RefreshCw } from "lucide-react";
+import { CreditCard, Loader2, RefreshCw, XCircle } from "lucide-react";
 import { ordersService } from "@/services/orders.service";
 import { toast } from "sonner";
+import { getApiErrorMessage } from "@/lib/apiError";
+import { isManagerOrAdmin } from "@/lib/roles";
 import type { OrderResponse } from "@/types";
 
 type PageState = {
@@ -48,8 +50,33 @@ export function OnlineOrdersPanel({
       await ordersService.updateStatus(id, status);
       toast.success(`${label} – customer notified via SMS`);
       onRefresh();
-    } catch {
-      toast.error(`Failed to mark as ${status}`);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, `Failed to mark as ${status}`));
+    }
+  };
+
+  const cancelOrder = async (order: OrderResponse) => {
+    if (!isOnline) {
+      toast.error("This action needs an internet connection.");
+      return;
+    }
+    const isCompleted = order.status === "Completed";
+    if (isCompleted && !isManagerOrAdmin()) {
+      toast.error("Only a Manager or Admin can void a completed order.");
+      return;
+    }
+    const confirmed = confirm(
+      isCompleted
+        ? `Void COMPLETED order ${order.orderNumber} (₱${(order.total || 0).toFixed(2)})? Deducted stock will be restored; the refund must be processed manually.`
+        : `Cancel order ${order.orderNumber}?`,
+    );
+    if (!confirmed) return;
+    try {
+      await ordersService.cancelOrder(order.id);
+      toast.success("Order cancelled.");
+      onRefresh();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to cancel order."));
     }
   };
 
@@ -201,6 +228,17 @@ export function OnlineOrdersPanel({
                             >
                               <CreditCard className="mr-2 h-4 w-4" />
                               Checkout
+                            </Button>
+                          )}
+                          {order.status !== "Cancelled" && (
+                            <Button
+                              variant="outline"
+                              className="rounded-2xl text-red-600"
+                              disabled={!isOnline}
+                              onClick={() => cancelOrder(order)}
+                            >
+                              <XCircle className="mr-2 h-4 w-4" />
+                              {order.status === "Completed" ? "Void" : "Cancel"}
                             </Button>
                           )}
                         </div>

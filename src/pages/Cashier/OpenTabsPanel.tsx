@@ -2,7 +2,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BadgePill } from "@/components/common/BadgePill";
 import { Pagination } from "@/components/common/Pagination";
-import { CreditCard, Loader2, RefreshCw } from "lucide-react";
+import { CreditCard, Loader2, RefreshCw, XCircle } from "lucide-react";
+import { ordersService } from "@/services/orders.service";
+import { getApiErrorMessage } from "@/lib/apiError";
+import { isManagerOrAdmin } from "@/lib/roles";
+import { toast } from "sonner";
 import type { OrderResponse } from "@/types";
 
 type PageState = {
@@ -34,6 +38,24 @@ export function OpenTabsPanel({
   onRefresh,
   onSettle,
 }: Props) {
+  const canVoid = isManagerOrAdmin();
+
+  const voidTab = async (order: OrderResponse) => {
+    if (
+      !confirm(
+        `Void tab ${order.orderNumber} (₱${(order.total || 0).toFixed(2)})? Deducted stock will be restored; any payment already collected must be refunded manually.`,
+      )
+    )
+      return;
+    try {
+      await ordersService.cancelOrder(order.id);
+      toast.success("Tab voided.");
+      onRefresh();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to void tab."));
+    }
+  };
+
   return (
     <Card className="border-border/40 bg-white/90 shadow-sm">
       <CardContent className="p-5 md:p-6">
@@ -118,6 +140,17 @@ export function OpenTabsPanel({
                       <CreditCard className="mr-2 h-4 w-4" />
                       Settle
                     </Button>
+                    {canVoid && (
+                      <Button
+                        variant="outline"
+                        className="rounded-2xl text-red-600"
+                        disabled={!isOnline}
+                        onClick={() => voidTab(order)}
+                      >
+                        <XCircle className="mr-2 h-4 w-4" />
+                        Void
+                      </Button>
+                    )}
                   </div>
                 </div>
               ))}
