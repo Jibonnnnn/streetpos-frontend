@@ -7,7 +7,22 @@ import { FormSection } from "@/components/forms/form-section";
 import { usersService } from "@/services/users.service";
 import { toast } from "sonner";
 import { CheckCircle2, Eye, EyeOff } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import type { User } from "@/types";
+import {
+  ADMIN_ACCOUNT_EDIT_BLOCKED_MESSAGE,
+  CREATE_STAFF_BLOCKED_MESSAGE,
+  PASSWORD_CHANGE_LOCKED_MESSAGE,
+  ROLE_CHANGE_LOCKED_MESSAGE,
+  canEditStaff,
+  getStoredRole,
+  isCurrentAdmin,
+  isSelfUser,
+  normalizeRole,
+  roleAndPasswordLocked as getRoleAndPasswordLocked,
+} from "@/lib/roles";
+import { getApiErrorMessage } from "@/lib/apiError";
+import { useAuth } from "@/hooks/useAuth";
 import {
   ROLE_OPTIONS,
   emptyStaffErrors,
@@ -33,6 +48,22 @@ export function StaffFormModal({
   onSaved,
 }: StaffFormModalProps) {
   const isEdit = !!user;
+  const navigate = useNavigate();
+  const { logout } = useAuth();
+  // BUG-01/BUG-02 defense-in-depth: role + password edits are Admin-only when
+  // editing an existing account. Backend enforces this too; UI must not imply
+  // a Manager's role/password change took effect.
+  const currentRole = getStoredRole();
+  const isAdmin = isCurrentAdmin(currentRole);
+  const roleAndPasswordLocked = getRoleAndPasswordLocked(isEdit, currentRole);
+  // Modal itself refuses Admin targets for non-Admins (not only the table
+  // button), and refuses sensitive create (role+password) for non-Admins.
+  const adminTargetBlocked =
+    isEdit && !!user && !canEditStaff(currentRole, user.role);
+  const createBlocked = !isEdit && !isAdmin;
+  const submitBlocked = adminTargetBlocked || createBlocked;
+  const sensitiveFieldsLocked = roleAndPasswordLocked || createBlocked;
+  const isSelfEdit = !!user && isSelfUser(user);
 
   const [formData, setFormData] = useState<StaffFormData>(emptyStaffForm);
   const [errors, setErrors] = useState<StaffFormErrors>(emptyStaffErrors);
@@ -73,6 +104,15 @@ export function StaffFormModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (adminTargetBlocked) {
+      toast.error(ADMIN_ACCOUNT_EDIT_BLOCKED_MESSAGE);
+      return;
+    }
+    if (createBlocked) {
+      toast.error(CREATE_STAFF_BLOCKED_MESSAGE);
+      return;
+    }
+
     if (!formData.fullName.trim() || !formData.email.trim()) {
       validateField("fullName", formData.fullName);
       validateField("email", formData.email);
@@ -88,7 +128,7 @@ export function StaffFormModal({
         );
         return;
       }
-    } else if (formData.password) {
+    } else if (isAdmin && formData.password) {
       const pwdErr = validatePassword(formData.password, false);
       if (pwdErr) {
         setErrors((p) => ({ ...p, password: pwdErr }));
@@ -123,31 +163,76 @@ export function StaffFormModal({
         const payload: Record<string, unknown> = {
           fullName: formData.fullName.trim(),
           phoneNumber: formData.phoneNumber?.trim() || null,
-          role: formData.role,
+          // Non-Admin edit: keep original role (role changes are Admin-only).
+          role: isAdmin ? formData.role : user!.role,
           isActive: user!.isActive,
         };
 
-        const newPassword = formData.password.trim();
+        const newPassword = isAdmin ? formData.password.trim() : "";
         if (newPassword) {
           payload.password = newPassword;
         }
 
         await usersService.updateUser(userId, payload);
-        toast.success(
-          newPassword
-            ? "Staff updated and password changed successfully!"
-            : "Staff information updated successfully!",
-        );
+
+        // Verify the role actually stuck: re-fetch (no getById in
+        // users.service — use getUsers and find by id). Best-effort.
+        let roleDidNotApply = false;
+        try {
+          const res = await usersService.getUsers();
+          const list = (res.data ?? []) as Array<Record<string, unknown>>;
+          const fresh = list.find(
+            (u) =>
+              Number(u.id ?? u.Id ?? u.userId ?? 0) === userId,
+          );
+          const freshRole = fresh
+            ? normalizeRole((fresh.role ?? fresh.Role) as string | undefined)
+            : null;
+          if (
+            freshRole &&
+            freshRole !== normalizeRole(payload.role as string)
+          ) {
+            roleDidNotApply = true;
+          }
+        } catch {
+          // Verification is best-effort; keep the normal success flow.
+        }
+
+        if (roleDidNotApply) {
+          toast.error(
+            "Staff updated, but the role change did not apply. Please review the account and try again.",
+          );
+        }
+
+        const roleChanged =
+          isAdmin && normalizeRole(formData.role) !== normalizeRole(user!.role);
+        if (
+          isSelfEdit &&
+          ((roleChanged && !roleDidNotApply) || newPassword)
+        ) {
+          // BUG-02: own role/password changed — stale token claims. Force
+          // re-login so the new role/password actually takes effect.
+          toast.success(
+            "Your account has been updated. Please sign in again to continue.",
+          );
+          logout();
+          navigate("/login", { replace: true });
+          return;
+        }
+
+        if (!roleDidNotApply) {
+          toast.success(
+            newPassword
+              ? "Staff updated and password changed successfully!"
+              : "Staff information updated successfully!",
+          );
+        }
       }
 
       onSaved();
       onClose();
-    } catch (err: any) {
-      const msg =
-        err.response?.data?.message ||
-        err.response?.data?.title ||
-        "Failed to save staff.";
-      toast.error(msg);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to save staff."));
     } finally {
       setSaving(false);
     }
@@ -164,6 +249,17 @@ export function StaffFormModal({
       className="max-w-2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-5">
+        {adminTargetBlocked && (
+          <p className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive" role="alert">
+            {ADMIN_ACCOUNT_EDIT_BLOCKED_MESSAGE}. This account cannot be
+            edited with your current role.
+          </p>
+        )}
+        {createBlocked && (
+          <p className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive" role="alert">
+            {CREATE_STAFF_BLOCKED_MESSAGE}
+          </p>
+        )}
         <FormSection
           title="Profile details"
           description="This information appears in staff lists and account summaries."
@@ -229,12 +325,18 @@ export function StaffFormModal({
               <button
                 key={role}
                 type="button"
+                disabled={sensitiveFieldsLocked}
+                title={
+                  sensitiveFieldsLocked
+                    ? ROLE_CHANGE_LOCKED_MESSAGE
+                    : undefined
+                }
                 onClick={() => setFormData({ ...formData, role })}
                 className={`rounded-3xl border p-4 text-left transition-all ${
                   formData.role === role
                     ? "border-primary bg-primary/5 shadow-sm"
                     : "border-border/60 bg-background hover:bg-muted/40"
-                }`}
+                } ${sensitiveFieldsLocked ? "cursor-not-allowed opacity-60" : ""}`}
               >
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -254,14 +356,27 @@ export function StaffFormModal({
               </button>
             ))}
           </div>
+          {sensitiveFieldsLocked && (
+            <p className="text-xs text-muted-foreground">
+              {ROLE_CHANGE_LOCKED_MESSAGE}
+            </p>
+          )}
+          {isSelfEdit && isAdmin && (
+            <p className="text-xs text-muted-foreground">
+              Changing your own role or password will sign you out — sign in
+              again afterwards.
+            </p>
+          )}
         </FormSection>
 
         <FormSection
           title="Security"
           description={
-            isEdit
-              ? "Leave blank to keep the current password. Fill in only if you want to set a new one."
-              : "Create the initial password for the new staff account."
+            sensitiveFieldsLocked
+              ? PASSWORD_CHANGE_LOCKED_MESSAGE
+              : isEdit
+                ? "Leave blank to keep the current password. Fill in only if you want to set a new one."
+                : "Create the initial password for the new staff account."
           }
         >
           <FormField
@@ -284,10 +399,17 @@ export function StaffFormModal({
                 }}
                 className={`pr-10 ${errors.password ? "border-red-500" : ""}`}
                 required={!isEdit}
+                disabled={sensitiveFieldsLocked}
+                title={
+                  sensitiveFieldsLocked
+                    ? PASSWORD_CHANGE_LOCKED_MESSAGE
+                    : undefined
+                }
                 autoComplete="new-password"
               />
               <button
                 type="button"
+                disabled={sensitiveFieldsLocked}
                 onClick={() => setShowPassword((v) => !v)}
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
                 aria-label={showPassword ? "Hide password" : "Show password"}
@@ -304,7 +426,7 @@ export function StaffFormModal({
         </FormSection>
 
         <div className="flex gap-3 pt-2">
-          <Button type="submit" className="flex-1" disabled={saving}>
+          <Button type="submit" className="flex-1" disabled={saving || submitBlocked}>
             {saving
               ? "Saving…"
               : isEdit

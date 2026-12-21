@@ -3,6 +3,13 @@ import { BadgePill } from "@/components/common/BadgePill";
 import { DataTable } from "@/components/common/DataTable";
 import { Edit, Trash2 } from "lucide-react";
 import type { User } from "@/types";
+import {
+  ADMIN_ACCOUNT_DEACTIVATE_BLOCKED_MESSAGE,
+  ADMIN_ACCOUNT_EDIT_BLOCKED_MESSAGE,
+  canDeactivateStaff,
+  canEditStaff,
+  getStoredRole,
+} from "@/lib/roles";
 
 type StaffTableProps = {
   users: User[];
@@ -17,6 +24,7 @@ export function StaffTable({
   onEdit,
   onDeactivate,
 }: StaffTableProps) {
+  const currentRole = getStoredRole();
   const columns = [
     {
       key: "fullName",
@@ -72,9 +80,27 @@ export function StaffTable({
       key: "actions",
       accessor: "id" as keyof User,
       header: "",
-      render: (user: User) => (
+      render: (user: User) => {
+        // BUG-01 defense-in-depth: non-Admins cannot edit/deactivate Admin
+        // accounts (role/password changes are Admin-only; backend also rejects).
+        const editDisabled = !canEditStaff(currentRole, user.role);
+        const deactivateDisabled = !canDeactivateStaff(currentRole, user.role);
+        return (
         <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => onEdit(user)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onEdit(user)}
+            disabled={editDisabled}
+            title={
+              editDisabled
+                ? ADMIN_ACCOUNT_EDIT_BLOCKED_MESSAGE
+                : undefined
+            }
+            aria-label={
+              editDisabled ? ADMIN_ACCOUNT_EDIT_BLOCKED_MESSAGE : "Edit staff"
+            }
+          >
             <Edit className="h-4 w-4" />
           </Button>
           {user.isActive && (
@@ -83,12 +109,24 @@ export function StaffTable({
               size="sm"
               className="text-red-500"
               onClick={() => onDeactivate(user.id)}
+              disabled={deactivateDisabled}
+              title={
+                deactivateDisabled
+                  ? ADMIN_ACCOUNT_DEACTIVATE_BLOCKED_MESSAGE
+                  : undefined
+              }
+              aria-label={
+                deactivateDisabled
+                  ? ADMIN_ACCOUNT_DEACTIVATE_BLOCKED_MESSAGE
+                  : "Deactivate staff"
+              }
             >
               <Trash2 className="h-4 w-4" />
             </Button>
           )}
         </div>
-      ),
+        );
+      },
     },
   ];
 

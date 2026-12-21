@@ -6,6 +6,12 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout";
 import { StaffTable, StaffFormModal } from "./Users/index";
+import {
+  ADMIN_ACCOUNT_DEACTIVATE_BLOCKED_MESSAGE,
+  canDeactivateStaff,
+  getStoredRole,
+} from "@/lib/roles";
+import { getApiErrorMessage } from "@/lib/apiError";
 
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
@@ -58,6 +64,13 @@ export default function UsersPage() {
   };
 
   const handleDeactivate = async (id: number) => {
+    // Defense-in-depth: non-Admins cannot deactivate Admin accounts.
+    const target = users.find((u) => u.id === id);
+    if (target && !canDeactivateStaff(getStoredRole(), target.role)) {
+      toast.error(ADMIN_ACCOUNT_DEACTIVATE_BLOCKED_MESSAGE);
+      return;
+    }
+
     if (!confirm("Are you sure you want to deactivate this staff member?"))
       return;
 
@@ -65,8 +78,10 @@ export default function UsersPage() {
       await usersService.deactivateUser(id);
       toast.success("Staff member has been deactivated.");
       fetchUsers();
-    } catch {
-      toast.error("Failed to deactivate staff member.");
+    } catch (err) {
+      toast.error(
+        getApiErrorMessage(err, "Failed to deactivate staff member."),
+      );
     }
   };
 
