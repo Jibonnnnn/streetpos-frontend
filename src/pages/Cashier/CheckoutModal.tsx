@@ -130,6 +130,23 @@ export function CheckoutModal({
             </Button>
           </div>
         </div>
+      ) : completedOrderId ? (
+        // The order is done but the receipt could not be fetched: never fall
+        // back to the payment form under an "Order Complete" title.
+        <div className="space-y-4 py-8 text-center">
+          <p className="font-semibold">Receipt unavailable</p>
+          <p className="text-sm text-muted-foreground">
+            The order was saved, but its receipt could not be loaded. Check
+            Recent Orders or try again.
+          </p>
+          <Button
+            variant="outline"
+            className="h-11 w-full"
+            onClick={onFinishWithoutReceipt}
+          >
+            Close
+          </Button>
+        </div>
       ) : (
         <div className="space-y-6">
           <div className="text-center">

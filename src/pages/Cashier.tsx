@@ -215,9 +215,18 @@ export default function CashierPage() {
   }, [selectedPromotionId, cart, total, activePromos]);
 
   const finalTotal = Math.max(0, total - previewDiscount);
+  // The amount actually being collected: an open tab or online order total
+  // when checking those out, otherwise the cart total. Validation, change-due
+  // and the modal must all use this same figure (previously an empty cart made
+  // any tendered amount pass locally, then the server rejected it).
+  const checkoutTotal = settleOrderId
+    ? (openTabs.find((t) => t.id === settleOrderId)?.total ?? finalTotal)
+    : checkoutOnlineOrderId
+      ? (onlineOrderBeingCheckedOut?.total ?? finalTotal)
+      : finalTotal;
   const changeDue =
     selectedPaymentMethod === "Cash" && amountTendered
-      ? Math.max(0, parseFloat(amountTendered) - finalTotal)
+      ? Math.max(0, parseFloat(amountTendered) - checkoutTotal)
       : 0;
 
   // ---- Add-ons ----
@@ -312,6 +321,9 @@ export default function CashierPage() {
       const res = await ordersService.getReceiptData(orderId);
       setReceiptData(res.data);
     } catch {
+      // Keep completedOrderId so the modal renders "receipt unavailable"
+      // (with Close) instead of falling back to the payment form under an
+      // "Order Complete" title.
       setReceiptData(null);
       toast.error("Could not load receipt");
     } finally {
@@ -336,7 +348,7 @@ export default function CashierPage() {
     }
     if (
       selectedPaymentMethod === "Cash" &&
-      parseFloat(amountTendered) < finalTotal
+      parseFloat(amountTendered) < checkoutTotal
     ) {
       toast.error("Amount tendered is insufficient");
       return;
@@ -384,11 +396,24 @@ export default function CashierPage() {
           notes: "",
           promotionId: undefined,
         });
-        toast.success("✅ Online order completed!");
         setAmountTendered("");
         setSelectedPaymentMethod("Cash");
         void fetchOnlineOrders();
         void refetchOrders();
+
+        if (selectedPaymentMethod === "PayLater") {
+          // No payment collected and the order stays Pending - there is no
+          // receipt to preview. It appears in Open Tabs.
+          toast.success("Online order placed on tab (Pay Later)", {
+            description:
+              "You can collect payment later from the Open Tabs tab.",
+          });
+          void fetchOpenTabs();
+          finishWithoutReceipt();
+          return;
+        }
+
+        toast.success("✅ Online order completed!");
         await showReceiptForOrder(checkoutOnlineOrderId);
         return;
       }
@@ -641,13 +666,7 @@ export default function CashierPage() {
 
       <CheckoutModal
         open={showCheckoutModal}
-        finalTotal={
-          settleOrderId
-            ? openTabs.find((t) => t.id === settleOrderId)?.total ?? finalTotal
-            : checkoutOnlineOrderId
-              ? onlineOrderBeingCheckedOut?.total ?? finalTotal
-              : finalTotal
-        }
+        finalTotal={checkoutTotal}
         previewDiscount={previewDiscount}
         selectedPaymentMethod={selectedPaymentMethod}
         amountTendered={amountTendered}
