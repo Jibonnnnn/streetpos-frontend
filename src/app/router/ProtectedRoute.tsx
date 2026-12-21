@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from "react-router-dom";
 import {
   canAccessPath,
+  clearAuthStorage,
   getStoredRole,
   getStoredToken,
   homePathForRole,
@@ -25,9 +26,7 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
 
   // Token present but role missing/corrupt — force re-login
   if (!role) {
-    localStorage.removeItem("token");
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("userRole");
+    clearAuthStorage();
     return <Navigate to="/login" replace />;
   }
 

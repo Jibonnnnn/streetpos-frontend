@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { homePathForRole, normalizeRole } from '@/lib/roles';
+import { homePathForRole, normalizeRole, storeAuthSession } from '@/lib/roles';
 import { authService } from '@/services/auth.service';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -31,13 +31,12 @@ export function LoginForm() {
 
     try {
       const response = await authService.login(email, password);
-      const { token, fullName, role } = response.data;
+      const { token, refreshToken, fullName, role } = response.data;
 
-      const normalizedRole = normalizeRole(role) ?? role;
-      localStorage.setItem('token', token);
-      localStorage.setItem('accessToken', token);
-      localStorage.setItem('fullName', fullName);
-      localStorage.setItem('userRole', normalizedRole);
+      const normalizedRole = normalizeRole(role);
+      // Single writer for session keys (incl. the refresh token required for
+      // silent refresh after the access token expires).
+      storeAuthSession({ token, refreshToken, fullName, role });
 
       if (rememberMe && email.trim()) {
         localStorage.setItem('rememberedEmail', email.trim());
@@ -46,7 +45,7 @@ export function LoginForm() {
       }
 
       // Cashier → POS; Manager/Admin → Dashboard
-      navigate(homePathForRole(normalizeRole(normalizedRole)));
+      navigate(homePathForRole(normalizedRole));
     } catch (err: any) {
       const status = err.response?.status;
       const serverMessage = err.response?.data?.message;
