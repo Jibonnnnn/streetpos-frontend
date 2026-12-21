@@ -31,11 +31,13 @@ export function LoginForm() {
 
     try {
       const response = await authService.login(email, password);
-      const { token, fullName, role } = response.data;
+      const { token, refreshToken, fullName, role } = response.data;
 
       const normalizedRole = normalizeRole(role) ?? role;
       localStorage.setItem('token', token);
       localStorage.setItem('accessToken', token);
+      // Required for silent refresh after the access token expires.
+      if (refreshToken) localStorage.setItem('refreshToken', refreshToken);
       localStorage.setItem('fullName', fullName);
       localStorage.setItem('userRole', normalizedRole);
 

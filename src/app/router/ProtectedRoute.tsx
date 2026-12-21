@@ -27,6 +27,8 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
   if (!role) {
     localStorage.removeItem("token");
     localStorage.removeItem("accessToken");
+    localStorage.removeItem("refreshToken");
+    localStorage.removeItem("fullName");
     localStorage.removeItem("userRole");
     return <Navigate to="/login" replace />;
   }
