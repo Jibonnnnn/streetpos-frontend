@@ -48,7 +48,16 @@ export function LoginForm() {
       // Cashier → POS; Manager/Admin → Dashboard
       navigate(homePathForRole(normalizeRole(normalizedRole)));
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Invalid credentials');
+      const status = err.response?.status;
+      const serverMessage = err.response?.data?.message;
+      // Prefer the server's message (it carries the exact lockout time);
+      // fall back to context-appropriate text.
+      const fallback = !err.response
+        ? 'Cannot reach the server. Check your connection and try again.'
+        : status === 429
+          ? 'Too many attempts. Please wait a minute and try again.'
+          : 'Invalid credentials';
+      setError(serverMessage || fallback);
     } finally {
       setLoading(false);
     }
