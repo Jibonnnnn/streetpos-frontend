@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { CashierSkeleton } from "@/components/skeletons/CashierSkeleton";
 import { useCart } from "@/contexts/CartContext";
@@ -98,6 +98,9 @@ export default function CashierPage() {
     useState<PaymentMethod>("Cash");
   const [amountTendered, setAmountTendered] = useState("");
   const [isCheckingOut, setIsCheckingOut] = useState(false);
+  // Synchronous re-entry guard (BUG-03): state alone can't stop a rapid
+  // double-click fired before React re-renders the disabled button.
+  const checkoutInFlightRef = useRef(false);
   const [payLaterCustomerName, setPayLaterCustomerName] = useState("");
   const [settleOrderId, setSettleOrderId] = useState<number | null>(null);
   const [checkoutOnlineOrderId, setCheckoutOnlineOrderId] = useState<
@@ -339,6 +342,9 @@ export default function CashierPage() {
       return;
     }
 
+    if (checkoutInFlightRef.current) return;
+    checkoutInFlightRef.current = true;
+
     try {
       setIsCheckingOut(true);
 
@@ -434,7 +440,7 @@ export default function CashierPage() {
         itemNotes: item.note || "",
       }));
 
-      const queueAndFinish = async () => {
+      const queueAndFinish = async (serverOrderId?: number) => {
         const queued = await enqueueOfflineOrder({
           orderPayload,
           checkoutPayload,
@@ -442,6 +448,7 @@ export default function CashierPage() {
           subtotal: total,
           discountAmount: previewDiscount,
           total: finalTotal,
+          serverOrderId,
         });
         resetAfterSuccess();
         setShowCheckoutModal(false);
@@ -455,7 +462,7 @@ export default function CashierPage() {
         return;
       }
 
-      let orderId: number;
+      let orderId: number | undefined;
       try {
         const createRes = await ordersService.createOrder(orderPayload);
         orderId = createRes.data?.id;
@@ -466,8 +473,17 @@ export default function CashierPage() {
           ...checkoutPayload,
         });
       } catch (err) {
-        if (isNetworkError(err)) {
-          await queueAndFinish();
+        const status = (err as { response?: { status?: number } })?.response
+          ?.status;
+        const isClientError =
+          typeof status === "number" && status >= 400 && status < 500;
+        // Queue when the outcome is uncertain: network errors, or any
+        // non-4xx failure after the order was created (5xx, timeout). The
+        // server-side orderId is carried so sync retries checkout on the
+        // SAME order instead of creating a duplicate. A definitive 4xx
+        // rejection is surfaced to the cashier and keeps the cart.
+        if (isNetworkError(err) || (orderId && !isClientError)) {
+          await queueAndFinish(orderId);
           return;
         }
         throw err;
@@ -497,6 +513,7 @@ export default function CashierPage() {
         error?.response?.data?.message || "Checkout failed. Please try again.",
       );
     } finally {
+      checkoutInFlightRef.current = false;
       setIsCheckingOut(false);
     }
   };
