@@ -42,6 +42,21 @@ function isClientError(err: unknown): boolean {
   return typeof status === "number" && status >= 400 && status < 500;
 }
 
+/**
+ * The server rejected checkout because this order was already checked out
+ * (e.g. the previous attempt committed but its response was lost). The queued
+ * sale already exists server-side, so retrying can never succeed — treat it
+ * as synced instead of a permanently failing row (BUG-03).
+ */
+function isAlreadyCheckedOut(err: unknown): boolean {
+  if (!isClientError(err)) return false;
+  const msg = errorMessage(err).toLowerCase();
+  return (
+    msg.includes("already been checked out") ||
+    msg.includes("already been finalized")
+  );
+}
+
 async function syncOne(q: QueuedOrder): Promise<"synced" | "failed" | "retry"> {
   await updateQueuedOrder(q.id, {
     status: "syncing",
@@ -83,6 +98,12 @@ async function syncOne(q: QueuedOrder): Promise<"synced" | "failed" | "retry"> {
         lastError: "Network error — will retry when online",
       });
       return "retry";
+    }
+    if (isAlreadyCheckedOut(err)) {
+      // Server already has this sale: drop the queue row, don't retry-loop.
+      await updateQueuedOrder(q.id, { status: "synced", lastError: undefined });
+      await removeQueuedOrder(q.id);
+      return "synced";
     }
     if (isClientError(err)) {
       await updateQueuedOrder(q.id, {

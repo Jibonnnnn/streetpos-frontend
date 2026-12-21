@@ -42,6 +42,12 @@ export type EnqueueOrderInput = {
   subtotal: number;
   discountAmount?: number;
   total: number;
+  /**
+   * Set when the order already exists server-side (created before a failed
+   * checkout): sync then retries checkout only, instead of creating a
+   * duplicate order (BUG-03).
+   */
+  serverOrderId?: number;
 };
 
 export async function enqueueOfflineOrder(
@@ -59,6 +65,7 @@ export async function enqueueOfflineOrder(
     subtotal: input.subtotal,
     discountAmount: input.discountAmount ?? 0,
     total: input.total,
+    serverOrderId: input.serverOrderId,
   };
   await idbPut(STORE_ORDER_QUEUE, record);
   return record;
