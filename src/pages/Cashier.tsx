@@ -24,7 +24,7 @@ import { ordersService } from "@/services/orders.service";
 import { promotionService } from "@/services/promotion.service";
 import { addonService } from "@/services/addon.service";
 import { saveMenuCache } from "@/lib/offline/menuCache";
-import { uuid } from "@/lib/offline/orderQueue";
+import { newId } from "@/lib/id";
 import { printReceipt } from "@/lib/printReceipt";
 import { toast } from "sonner";
 import type {
@@ -102,6 +102,25 @@ export default function CashierPage() {
   // Synchronous re-entry guard (BUG-03): state alone can't stop a rapid
   // double-click fired before React re-renders the disabled button.
   const checkoutInFlightRef = useRef(false);
+  // Idempotency key for the CURRENT sale (FEATURE-03): kept across retries
+  // while the cart is unchanged, so a retry after a rejected checkout hits
+  // the same server order instead of creating a second one.
+  const saleKeyRef = useRef<{ signature: string; key: string } | null>(null);
+
+  const saleKeyForCart = () => {
+    const signature = JSON.stringify(
+      cart.map((item) => ({
+        id: item.id,
+        quantity: item.quantity,
+        modifiers: item.selectedModifierOptionIds,
+        note: item.note,
+      })),
+    );
+    if (!saleKeyRef.current || saleKeyRef.current.signature !== signature) {
+      saleKeyRef.current = { signature, key: newId() };
+    }
+    return saleKeyRef.current.key;
+  };
   const [payLaterCustomerName, setPayLaterCustomerName] = useState("");
   const [settleOrderId, setSettleOrderId] = useState<number | null>(null);
   const [checkoutOnlineOrderId, setCheckoutOnlineOrderId] = useState<
@@ -333,6 +352,7 @@ export default function CashierPage() {
   };
 
   const resetAfterSuccess = () => {
+    saleKeyRef.current = null; // next sale gets a fresh idempotency key
     clearCart();
     setAmountTendered("");
     setSelectedPaymentMethod("Cash");
@@ -428,10 +448,10 @@ export default function CashierPage() {
       const orderPayload = {
         tableNumber: "T1",
         customerNotes: "",
-        // Stable key for this sale: if the create response is lost and the
-        // order is retried (offline queue), the server returns the original
-        // order instead of creating a duplicate (FEATURE-03).
-        clientOrderId: uuid(),
+        // Stable key for this sale: reused across retries while the cart is
+        // unchanged, so the server returns the original order instead of
+        // creating a duplicate (FEATURE-03).
+        clientOrderId: saleKeyForCart(),
         items: cart.map((item) => ({
           menuItemId: item.id,
           quantity: item.quantity,
