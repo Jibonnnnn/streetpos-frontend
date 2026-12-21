@@ -42,6 +42,8 @@ export const ADMIN_ACCOUNT_DEACTIVATE_BLOCKED_MESSAGE =
   "Only an Admin can deactivate Admin accounts";
 export const CREATE_STAFF_BLOCKED_MESSAGE =
   "Only an Admin can create staff accounts with a role and password.";
+export const STAFF_NOT_FOUND_MESSAGE =
+  "Staff member not found. Refresh the list and try again.";
 
 /** True when the currently signed-in user is an Admin. */
 export function isCurrentAdmin(currentRole?: AppRole | null): boolean {
@@ -85,6 +87,9 @@ export interface JwtClaims {
   [key: string]: unknown;
 }
 
+// Backend emits ClaimTypes.NameIdentifier/Email (IdentityExtensions.AddCustomClaims);
+// JwtSecurityTokenHandler maps those to "nameid"/"email" in the raw JWT payload,
+// while inbound-mapped tokens may carry "sub" or the long claim URIs. Accept all.
 const NAME_IDENTIFIER_CLAIM =
   "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier";
 const EMAIL_CLAIM =
