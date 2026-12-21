@@ -15,8 +15,6 @@ import {
   type QueuedOrder,
 } from "./db";
 
-
-
 async function nextLocalOrderNumber(): Promise<string> {
   const day = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const prefix = `OFF-${day}-`;
