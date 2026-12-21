@@ -1,6 +1,10 @@
 import axios from 'axios';
 import { REST_API_BASE_URL } from '@/app/config/api';
-import { clearAuthStorage, storeAccessToken } from '@/lib/roles';
+import {
+  clearAuthStorage,
+  getAuthGeneration,
+  storeAccessToken,
+} from '@/lib/roles';
 import { toast } from 'sonner';
 
 // 10s was too aggressive for the hosted API (free-tier cold starts + heavy
@@ -24,20 +28,29 @@ api.interceptors.request.use((config) => {
 // One refresh at a time: concurrent 401s all await the same promise.
 let refreshPromise: Promise<string | null> | null = null;
 let sessionExpiryNotified = false;
+let connectionIssueNotified = false;
+
+type RefreshResponse = { token?: string; refreshToken?: string };
 
 async function refreshAccessToken(): Promise<string | null> {
   const refreshToken = localStorage.getItem('refreshToken');
   if (!refreshToken) return null;
 
+  const generation = getAuthGeneration();
+
   // Bare axios on purpose: going through `api` would re-enter this
   // interceptor and loop on the refresh call's own 401.
-  const res = await axios.post(
+  const res = await axios.post<RefreshResponse>(
     `${REST_API_BASE_URL}/auth/refresh`,
     { refreshToken },
     { headers: { 'Content-Type': 'application/json' }, timeout: API_TIMEOUT_MS },
   );
 
-  const token = res.data?.token as string | undefined;
+  // The session was torn down (logout / expiry) while this was in flight:
+  // never resurrect it by writing tokens back.
+  if (generation !== getAuthGeneration()) return null;
+
+  const token = res.data?.token;
   if (!token) return null;
 
   storeAccessToken(token);
@@ -45,6 +58,7 @@ async function refreshAccessToken(): Promise<string | null> {
     localStorage.setItem('refreshToken', res.data.refreshToken);
   }
   sessionExpiryNotified = false;
+  connectionIssueNotified = false;
   return token;
 }
 
@@ -106,7 +120,11 @@ api.interceptors.response.use(
         } else {
           // Transient failure (offline, timeout, 5xx): keep the session -
           // the refresh token is still valid, so don't force a re-login.
-          toast.error('Connection problem while renewing your session. Please retry.');
+          // Deduped: concurrent 401s share this one rejected promise.
+          if (!connectionIssueNotified) {
+            connectionIssueNotified = true;
+            toast.error('Connection problem while renewing your session. Please retry.');
+          }
         }
       }
       return Promise.reject(error);

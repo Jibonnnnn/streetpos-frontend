@@ -39,7 +39,16 @@ export const AUTH_STORAGE_KEYS = [
   "userRole",
 ] as const;
 
+// Bumped whenever the session is torn down, so an in-flight refresh that
+// resolves later knows it must NOT write its tokens back (logout race).
+let authGeneration = 0;
+
+export function getAuthGeneration(): number {
+  return authGeneration;
+}
+
 export function clearAuthStorage() {
+  authGeneration++;
   AUTH_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
 }
 
@@ -47,6 +56,20 @@ export function clearAuthStorage() {
 export function storeAccessToken(token: string) {
   localStorage.setItem("token", token);
   localStorage.setItem("accessToken", token);
+}
+
+/** Persist a login/refresh payload (single place that writes session keys). */
+export function storeAuthSession(data: {
+  token?: string | null;
+  refreshToken?: string | null;
+  fullName?: string | null;
+  role?: string | null;
+}) {
+  if (data.token) storeAccessToken(data.token);
+  if (data.refreshToken) localStorage.setItem("refreshToken", data.refreshToken);
+  if (data.fullName) localStorage.setItem("fullName", data.fullName);
+  const role = normalizeRole(data.role);
+  if (role) localStorage.setItem("userRole", role);
 }
 
 // --- Shared staff role policy + JWT identity (defense-in-depth only;
