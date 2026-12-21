@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { homePathForRole, normalizeRole, storeAuthSession } from '@/lib/roles';
 import { authService } from '@/services/auth.service';
 import { Button } from '@/components/ui/button';
@@ -135,9 +135,12 @@ export function LoginForm() {
               />
               Remember me on this device
             </label>
-            <p className="text-xs text-muted-foreground">
-              Saves only your email for faster sign-in.
-            </p>
+            <Link
+              to="/forgot-password"
+              className="whitespace-nowrap text-sm font-medium text-amber-700 hover:underline"
+            >
+              Forgot password?
+            </Link>
           </div>
 
           <Button

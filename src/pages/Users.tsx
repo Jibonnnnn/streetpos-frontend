@@ -13,6 +13,7 @@ import {
   getStoredRole,
 } from "@/lib/roles";
 import { getApiErrorMessage } from "@/lib/apiError";
+import { authService } from "@/services/auth.service";
 
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
@@ -64,6 +65,24 @@ export default function UsersPage() {
     setEditingUser(null);
   };
 
+  const handleResetLink = async (user: User) => {
+    try {
+      const res = await authService.createResetLink(Number(user.id));
+      const url = res.data.resetUrl;
+      try {
+        await navigator.clipboard.writeText(url);
+        toast.success(
+          "Reset link copied to clipboard. Send it to the staff member.",
+        );
+      } catch {
+        // Clipboard may be unavailable (permissions/insecure context).
+        window.prompt("Copy this reset link and send it to the staff member:", url);
+      }
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to create reset link."));
+    }
+  };
+
   const handleDeactivate = async (id: number) => {
     // Defense-in-depth: non-Admins cannot deactivate Admin accounts.
     // Fail closed: if the target isn't in the local list (stale/tampered
@@ -109,6 +128,7 @@ export default function UsersPage() {
         loading={loading}
         onEdit={openEdit}
         onDeactivate={handleDeactivate}
+        onResetLink={handleResetLink}
       />
 
       <StaffFormModal
