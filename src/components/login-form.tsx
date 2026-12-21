@@ -48,7 +48,13 @@ export function LoginForm() {
       // Cashier → POS; Manager/Admin → Dashboard
       navigate(homePathForRole(normalizeRole(normalizedRole)));
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Invalid credentials');
+      const status = err.response?.status;
+      const serverMessage = err.response?.data?.message;
+      setError(
+        status === 429
+          ? 'Too many attempts. Please wait a minute and try again.'
+          : serverMessage || 'Invalid credentials',
+      );
     } finally {
       setLoading(false);
     }
