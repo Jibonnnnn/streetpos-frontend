@@ -9,6 +9,7 @@ import {
   InventoryStats,
   InventoryTable,
   CreateInventoryModal,
+  EditInventoryModal,
   AdjustInventoryModal,
   DeleteInventoryModal,
 } from "./Inventory/index";
@@ -19,6 +20,7 @@ export default function InventoryPage() {
   const [search, setSearch] = useState("");
 
   const [showCreate, setShowCreate] = useState(false);
+  const [editItem, setEditItem] = useState<InventoryItemResponse | null>(null);
   const [adjustItem, setAdjustItem] = useState<InventoryItemResponse | null>(
     null,
   );
@@ -105,6 +107,7 @@ export default function InventoryPage() {
         search={search}
         onSearchChange={setSearch}
         onRefresh={fetchItems}
+        onEdit={setEditItem}
         onAdjust={setAdjustItem}
         onDelete={setDeleteItem}
         getItemValue={getItemValue}
@@ -122,6 +125,12 @@ export default function InventoryPage() {
         open={showCreate}
         onClose={() => setShowCreate(false)}
         onCreated={fetchItems}
+      />
+
+      <EditInventoryModal
+        item={editItem}
+        onClose={() => setEditItem(null)}
+        onUpdated={fetchItems}
       />
 
       <AdjustInventoryModal

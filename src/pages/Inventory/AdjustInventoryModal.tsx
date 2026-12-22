@@ -70,6 +70,12 @@ export function AdjustInventoryModal({
       return;
     }
 
+    // The reason is required (it's the audit trail), not defaulted.
+    if (!form.reason.trim()) {
+      toast.error("A reason is required for the adjustment");
+      return;
+    }
+
     // API expects signed quantityChange: + restock, − deduct
     const quantityChange = form.mode === "restock" ? qty : -qty;
 
@@ -77,9 +83,7 @@ export function AdjustInventoryModal({
       setAdjusting(true);
       await inventoryService.adjustInventoryItem(item.id, {
         quantityChange,
-        reason:
-          form.reason.trim() ||
-          (form.mode === "restock" ? "Restock" : "Stock deduction"),
+        reason: form.reason.trim(),
         unitCost:
           form.mode === "restock" ? Number(form.unitCost) : undefined,
       });

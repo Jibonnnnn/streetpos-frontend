@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BadgePill } from "@/components/common/BadgePill";
 import { Pagination } from "@/components/common/Pagination";
-import { Package, RefreshCw, Trash2 } from "lucide-react";
+import { Package, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import type { InventoryItemResponse } from "@/types";
 
 type InventoryTableProps = {
@@ -12,6 +12,7 @@ type InventoryTableProps = {
   search: string;
   onSearchChange: (value: string) => void;
   onRefresh: () => void;
+  onEdit: (item: InventoryItemResponse) => void;
   onAdjust: (item: InventoryItemResponse) => void;
   onDelete: (item: InventoryItemResponse) => void;
   getItemValue: (item: InventoryItemResponse) => number;
@@ -31,6 +32,7 @@ export function InventoryTable({
   search,
   onSearchChange,
   onRefresh,
+  onEdit,
   onAdjust,
   onDelete,
   getItemValue,
@@ -140,6 +142,16 @@ export function InventoryTable({
                       </td>
                       <td className="py-3.5">
                         <div className="flex items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="rounded-xl"
+                            onClick={() => onEdit(item)}
+                            title="Edit item details"
+                            aria-label="Edit item details"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
                           <Button
                             variant="outline"
                             size="sm"
