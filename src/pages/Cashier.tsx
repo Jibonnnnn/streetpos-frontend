@@ -258,16 +258,64 @@ export default function CashierPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPromotionId, cart, total, activePromos]);
 
-  const finalTotal = Math.max(0, total - previewDiscount);
+  // No manual promotion selected: ask the SERVER what it would auto-apply
+  // (same math as checkout), so the previewed total/change match the charge.
+  const [autoDiscount, setAutoDiscount] = useState(0);
+  useEffect(() => {
+    const items = settleOrderId
+      ? []
+      : checkoutOnlineOrderId
+        ? (onlineOrderBeingCheckedOut?.items ?? []).map((i) => ({
+            menuItemId: i.menuItemId,
+            quantity: i.quantity,
+            unitPrice: i.unitPrice,
+          }))
+        : cart.map((i) => ({
+            menuItemId: i.id,
+            quantity: i.quantity,
+            unitPrice: i.itemTotal / Math.max(1, i.quantity),
+          }));
+
+    if (selectedPromotionId || items.length === 0) {
+      setAutoDiscount(0);
+      return;
+    }
+
+    let cancelled = false;
+    promotionService
+      .evaluate(items)
+      .then((res) => {
+        if (!cancelled) setAutoDiscount(Number(res.data?.discount ?? 0));
+      })
+      .catch(() => {
+        if (!cancelled) setAutoDiscount(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cart, settleOrderId, checkoutOnlineOrderId, onlineOrderBeingCheckedOut, selectedPromotionId]);
+
+  // One discount figure everywhere: the manual preview for the cart, the
+  // server's auto pick otherwise, and none when settling a tab.
+  const effectiveDiscount = settleOrderId
+    ? 0
+    : checkoutOnlineOrderId
+      ? autoDiscount
+      : selectedPromotionId
+        ? previewDiscount
+        : autoDiscount;
+
   // The amount actually being collected: an open tab or online order total
   // when checking those out, otherwise the cart total. Validation, change-due
   // and the modal must all use this same figure (previously an empty cart made
   // any tendered amount pass locally, then the server rejected it).
-  const checkoutTotal = settleOrderId
-    ? (openTabs.find((t) => t.id === settleOrderId)?.total ?? finalTotal)
+  const baseTotal = settleOrderId
+    ? (openTabs.find((t) => t.id === settleOrderId)?.total ?? total)
     : checkoutOnlineOrderId
-      ? (onlineOrderBeingCheckedOut?.total ?? finalTotal)
-      : finalTotal;
+      ? (onlineOrderBeingCheckedOut?.total ?? total)
+      : total;
+  const checkoutTotal = Math.max(0, baseTotal - effectiveDiscount);
   const changeDue =
     selectedPaymentMethod === "Cash" && amountTendered
       ? Math.max(0, parseFloat(amountTendered) - checkoutTotal)
@@ -525,8 +573,8 @@ export default function CashierPage() {
           checkoutPayload,
           itemsSnapshot,
           subtotal: total,
-          discountAmount: previewDiscount,
-          total: finalTotal,
+          discountAmount: effectiveDiscount,
+          total: checkoutTotal,
           serverOrderId,
         });
         resetAfterSuccess();
@@ -686,8 +734,8 @@ export default function CashierPage() {
               <PosCartPanel
                 cart={cart}
                 total={total}
-                finalTotal={finalTotal}
-                previewDiscount={previewDiscount}
+                finalTotal={Math.max(0, total - effectiveDiscount)}
+                previewDiscount={effectiveDiscount}
                 activePromos={activePromos}
                 selectedPromotionId={selectedPromotionId}
                 selectedPaymentMethod={selectedPaymentMethod}
@@ -726,7 +774,7 @@ export default function CashierPage() {
       <CheckoutModal
         open={showCheckoutModal}
         finalTotal={checkoutTotal}
-        previewDiscount={previewDiscount}
+        previewDiscount={effectiveDiscount}
         selectedPaymentMethod={selectedPaymentMethod}
         amountTendered={amountTendered}
         changeDue={changeDue}

@@ -21,13 +21,26 @@ import { Pagination } from "@/components/common/Pagination";
 import { usePagination } from "@/hooks/usePagination";
 import type { Promotion, CreatePromotionRequest, MenuItem } from "@/types";
 
+/**
+ * ISO (UTC) -> <input type="datetime-local"> value in the BROWSER's local time.
+ * Slicing the ISO string directly would show UTC and shift the window by the
+ * UTC offset on every edit round-trip.
+ */
+const toLocalInput = (iso: string): string => {
+  const d = new Date(iso);
+  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+};
+
+const nowLocalInput = () => toLocalInput(new Date().toISOString());
+
 const emptyForm: CreatePromotionRequest = {
   name: "",
   description: "",
   type: "Percentage",
   value: 10,
-  startDate: new Date().toISOString().slice(0, 16),
-  endDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16),
+  startDate: nowLocalInput(),
+  endDate: toLocalInput(new Date(Date.now() + 7 * 86400000).toISOString()),
   minOrderAmount: undefined,
   maxUsages: undefined,
   menuItemIds: [],
@@ -102,8 +115,8 @@ export default function PromotionsPage() {
       description: p.description || "",
       type: p.type,
       value: p.value,
-      startDate: p.startDate.slice(0, 16),
-      endDate: p.endDate.slice(0, 16),
+      startDate: toLocalInput(p.startDate),
+      endDate: toLocalInput(p.endDate),
       availableFrom: p.availableFrom?.slice(0, 5),
       availableUntil: p.availableUntil?.slice(0, 5),
       minOrderAmount: p.minOrderAmount,
@@ -131,12 +144,22 @@ export default function PromotionsPage() {
       toast.error("Percentage promotions cannot exceed 100%");
       return;
     }
-    if (new Date(form.endDate) <= new Date(form.startDate)) {
+    if (
+      !form.startDate ||
+      !form.endDate ||
+      Number.isNaN(new Date(form.startDate).getTime()) ||
+      Number.isNaN(new Date(form.endDate).getTime()) ||
+      new Date(form.endDate) <= new Date(form.startDate)
+    ) {
       toast.error("End date must be after start date");
       return;
     }
     if (form.minOrderAmount != null && form.minOrderAmount < 0) {
       toast.error("Minimum order amount cannot be negative");
+      return;
+    }
+    if (form.maxUsages != null && (!Number.isFinite(form.maxUsages) || form.maxUsages < 1)) {
+      toast.error("Max usages must be at least 1 (or empty for unlimited)");
       return;
     }
 
@@ -491,6 +514,43 @@ export default function PromotionsPage() {
                   value={form.endDate}
                   onChange={(e) =>
                     setForm({ ...form, endDate: e.target.value })
+                  }
+                  className="rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1.5 block text-sm font-medium">
+                  Happy hour from{" "}
+                  <span className="text-muted-foreground">(PH time, optional)</span>
+                </label>
+                <Input
+                  type="time"
+                  value={form.availableFrom ?? ""}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      availableFrom: e.target.value || undefined,
+                    })
+                  }
+                  className="rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium">
+                  Happy hour until{" "}
+                  <span className="text-muted-foreground">(PH time, optional)</span>
+                </label>
+                <Input
+                  type="time"
+                  value={form.availableUntil ?? ""}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      availableUntil: e.target.value || undefined,
+                    })
                   }
                   className="rounded-xl"
                 />
