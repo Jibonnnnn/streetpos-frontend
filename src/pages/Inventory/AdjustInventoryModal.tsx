@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ModalShell } from "@/components/dialogs/ModalShell";
 import { inventoryService } from "@/services/inventory.service";
+import { getApiErrorMessage } from "@/lib/apiError";
 import { toast } from "sonner";
 import type { InventoryItemResponse } from "@/types";
 
@@ -93,8 +94,8 @@ export function AdjustInventoryModal({
       setForm(emptyAdjust);
       onAdjusted();
       onClose();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to adjust stock");
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to adjust stock"));
     } finally {
       setAdjusting(false);
     }
@@ -187,12 +188,15 @@ export function AdjustInventoryModal({
         )}
 
         <div>
-          <label className="mb-1.5 block text-sm font-medium">Reason</label>
+          <label className="mb-1.5 block text-sm font-medium">
+            Reason <span className="text-red-500">*</span>
+          </label>
           <Input
             value={form.reason}
             onChange={(e) => setForm({ ...form, reason: e.target.value })}
             placeholder="Supplier delivery, spoilage, etc."
             className="rounded-xl"
+            required
           />
         </div>
 
