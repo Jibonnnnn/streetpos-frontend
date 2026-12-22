@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ModalShell } from "@/components/dialogs/ModalShell";
 import { inventoryService } from "@/services/inventory.service";
+import { getApiErrorMessage } from "@/lib/apiError";
 import { toast } from "sonner";
 import type { InventoryItemResponse } from "@/types";
 
@@ -70,6 +71,12 @@ export function AdjustInventoryModal({
       return;
     }
 
+    // The reason is required (it's the audit trail), not defaulted.
+    if (!form.reason.trim()) {
+      toast.error("A reason is required for the adjustment");
+      return;
+    }
+
     // API expects signed quantityChange: + restock, − deduct
     const quantityChange = form.mode === "restock" ? qty : -qty;
 
@@ -77,9 +84,7 @@ export function AdjustInventoryModal({
       setAdjusting(true);
       await inventoryService.adjustInventoryItem(item.id, {
         quantityChange,
-        reason:
-          form.reason.trim() ||
-          (form.mode === "restock" ? "Restock" : "Stock deduction"),
+        reason: form.reason.trim(),
         unitCost:
           form.mode === "restock" ? Number(form.unitCost) : undefined,
       });
@@ -89,8 +94,8 @@ export function AdjustInventoryModal({
       setForm(emptyAdjust);
       onAdjusted();
       onClose();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to adjust stock");
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to adjust stock"));
     } finally {
       setAdjusting(false);
     }
@@ -183,12 +188,15 @@ export function AdjustInventoryModal({
         )}
 
         <div>
-          <label className="mb-1.5 block text-sm font-medium">Reason</label>
+          <label className="mb-1.5 block text-sm font-medium">
+            Reason <span className="text-red-500">*</span>
+          </label>
           <Input
             value={form.reason}
             onChange={(e) => setForm({ ...form, reason: e.target.value })}
             placeholder="Supplier delivery, spoilage, etc."
             className="rounded-xl"
+            required
           />
         </div>
 
