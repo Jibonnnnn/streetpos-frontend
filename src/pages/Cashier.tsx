@@ -163,7 +163,6 @@ export default function CashierPage() {
   const [selectedPromotionId, setSelectedPromotionId] = useState<number | null>(
     null,
   );
-  const [previewDiscount, setPreviewDiscount] = useState(0);
 
   // Online / tabs lists
   const [onlineOrders, setOnlineOrders] = useState<OrderResponse[]>([]);
@@ -230,36 +229,8 @@ export default function CashierPage() {
   const onlinePage = usePagination<OrderResponse>(onlineOrders, 10);
   const recentPage = usePagination<OrderResponse>(myOrders, 5);
 
-  const calculatePreviewDiscount = (promo: Promotion | null) => {
-    if (!promo || cart.length === 0) return 0;
-    switch (promo.type) {
-      case "Percentage":
-        return (total * Number(promo.value)) / 100;
-      case "FixedAmount":
-        return Math.min(Number(promo.value), total);
-      case "BuyOneGetOne": {
-        const prices = cart
-          .flatMap((c) => Array(c.quantity).fill(c.itemTotal / c.quantity))
-          .sort((a: number, b: number) => a - b);
-        const freeCount = Math.floor(prices.length / 2);
-        return prices
-          .slice(0, freeCount)
-          .reduce((s: number, p: number) => s + p, 0);
-      }
-      default:
-        return 0;
-    }
-  };
-
-  useEffect(() => {
-    const promo =
-      activePromos.find((p) => p.id === selectedPromotionId) ?? null;
-    setPreviewDiscount(calculatePreviewDiscount(promo));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPromotionId, cart, total, activePromos]);
-
-  // No manual promotion selected: ask the SERVER what it would auto-apply
-  // (same math as checkout), so the previewed total/change match the charge.
+  // Ask the SERVER what checkout would charge (same math), manual selection or
+  // best-pick, so the previewed total/change can't disagree with the charge.
   const [autoDiscount, setAutoDiscount] = useState(0);
   useEffect(() => {
     const items = settleOrderId
@@ -268,24 +239,21 @@ export default function CashierPage() {
         ? (onlineOrderBeingCheckedOut?.items ?? []).map((i) => ({
             menuItemId: i.menuItemId,
             quantity: i.quantity,
-            unitPrice: i.unitPrice,
           }))
-        : cart.map((i) => ({
-            menuItemId: i.id,
-            quantity: i.quantity,
-            unitPrice: i.itemTotal / Math.max(1, i.quantity),
-          }));
+        : cart.map((i) => ({ menuItemId: i.id, quantity: i.quantity }));
+    // The cart's manual selection only applies to the cart checkout.
+    const manualPromoId =
+      settleOrderId || checkoutOnlineOrderId ? null : selectedPromotionId;
 
-    if (selectedPromotionId || items.length === 0) {
-      setAutoDiscount(0);
-      return;
-    }
+    // Reset first: never show the previous cart's discount while re-evaluating.
+    setAutoDiscount(0);
+    if (items.length === 0) return;
 
     let cancelled = false;
     promotionService
-      .evaluate(items)
+      .evaluate(items, manualPromoId)
       .then((res) => {
-        if (!cancelled) setAutoDiscount(Number(res.data?.discount ?? 0));
+        if (!cancelled) setAutoDiscount(Number(res.data?.discount) || 0);
       })
       .catch(() => {
         if (!cancelled) setAutoDiscount(0);
@@ -296,15 +264,13 @@ export default function CashierPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cart, settleOrderId, checkoutOnlineOrderId, onlineOrderBeingCheckedOut, selectedPromotionId]);
 
-  // One discount figure everywhere: the manual preview for the cart, the
-  // server's auto pick otherwise, and none when settling a tab.
-  const effectiveDiscount = settleOrderId
-    ? 0
-    : checkoutOnlineOrderId
-      ? autoDiscount
-      : selectedPromotionId
-        ? previewDiscount
-        : autoDiscount;
+  // One discount figure everywhere, always from the server evaluation.
+  // Pay Later never gets a discount (the backend zeroes it), and settling a
+  // tab doesn't re-price it.
+  const effectiveDiscount =
+    settleOrderId || selectedPaymentMethod === "PayLater"
+      ? 0
+      : autoDiscount;
 
   // The amount actually being collected: an open tab or online order total
   // when checking those out, otherwise the cart total. Validation, change-due
@@ -397,7 +363,6 @@ export default function CashierPage() {
     setAmountTendered("");
     setSelectedPaymentMethod("Cash");
     setSelectedPromotionId(null);
-    setPreviewDiscount(0);
     setPayLaterCustomerName("");
   };
 
@@ -434,7 +399,6 @@ export default function CashierPage() {
     setAmountTendered("");
     setSelectedPaymentMethod("Cash");
     setSelectedPromotionId(null);
-    setPreviewDiscount(0);
     setPayLaterCustomerName("");
   };
 
