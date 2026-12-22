@@ -15,4 +15,13 @@ export const promotionService = {
     api.put<Promotion>(`/promotion/${id}`, data),
   toggle: (id: number) => api.patch(`/promotion/${id}/toggle`),
   delete: (id: number) => api.delete(`/promotion/${id}`),
+  /** Server-side promotion preview for a cart (same math as checkout). */
+  evaluate: (
+    items: { menuItemId: number; quantity: number }[],
+    promotionId?: number | null,
+  ) =>
+    api.post<{ promotionId?: number; promotionName?: string; discount: number }>(
+      "/promotion/evaluate",
+      { items, promotionId: promotionId ?? null },
+    ),
 };

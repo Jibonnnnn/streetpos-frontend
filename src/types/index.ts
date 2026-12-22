@@ -225,6 +225,7 @@ export interface Promotion {
   availableFrom?: string;
   availableUntil?: string;
   minOrderAmount?: number;
+  maxUsages?: number;
   isActive: boolean;
   usageCount: number;
   menuItemIds: number[];
@@ -232,18 +233,11 @@ export interface Promotion {
   createdAt: string;
 }
 
-export interface CreatePromotionRequest {
-  name: string;
-  description?: string;
-  type: PromotionType;
-  value: number;
-  startDate: string;
-  endDate: string;
-  availableFrom?: string;
-  availableUntil?: string;
-  minOrderAmount?: number;
-  menuItemIds: number[];
-}
+// Derived from Promotion: one field list, so the two shapes can't drift.
+export type CreatePromotionRequest = Omit<
+  Promotion,
+  "id" | "isActive" | "usageCount" | "menuItemNames" | "createdAt"
+>;
 
 export interface UpdatePromotionRequest extends CreatePromotionRequest {
   isActive: boolean;

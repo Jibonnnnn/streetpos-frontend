@@ -66,6 +66,9 @@ export function CheckoutModal({
 }: Props) {
   if (!open) return null;
 
+  // The plain cart checkout (promotions/customer-name apply only here).
+  const isStandardCheckout = !settleOrderId && !checkoutOnlineOrderId;
+
   const title =
     completedOrderId || receiptLoading
       ? "Order Complete"
@@ -159,18 +162,21 @@ export function CheckoutModal({
             <div className="text-5xl font-bold tracking-tight">
               ₱{finalTotal.toFixed(2)}
             </div>
-            {!settleOrderId &&
-              !checkoutOnlineOrderId &&
-              previewDiscount > 0 && (
-                <p className="mt-2 text-sm text-emerald-600">
-                  Includes −₱{previewDiscount.toFixed(2)} discount
+            {isStandardCheckout && previewDiscount > 0 && (
+              <p className="mt-2 text-sm text-emerald-600">
+                Includes −₱{previewDiscount.toFixed(2)} discount
+              </p>
+            )}
+            {isStandardCheckout &&
+              previewDiscount === 0 &&
+              selectedPaymentMethod !== "PayLater" && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Any eligible promotion is applied automatically.
                 </p>
               )}
           </div>
 
-          {!settleOrderId &&
-            !checkoutOnlineOrderId &&
-            selectedPaymentMethod === "PayLater" && (
+          {isStandardCheckout && selectedPaymentMethod === "PayLater" && (
               <div>
                 <label className="mb-2 block text-sm font-medium">
                   Customer Name <span className="text-red-500">*</span>
@@ -226,8 +232,7 @@ export function CheckoutModal({
               disabled={
                 isCheckingOut ||
                 (selectedPaymentMethod === "Cash" && !amountTendered) ||
-                (!settleOrderId &&
-                  !checkoutOnlineOrderId &&
+                (isStandardCheckout &&
                   selectedPaymentMethod === "PayLater" &&
                   !payLaterCustomerName.trim())
               }

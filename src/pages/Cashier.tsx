@@ -163,7 +163,6 @@ export default function CashierPage() {
   const [selectedPromotionId, setSelectedPromotionId] = useState<number | null>(
     null,
   );
-  const [previewDiscount, setPreviewDiscount] = useState(0);
 
   // Online / tabs lists
   const [onlineOrders, setOnlineOrders] = useState<OrderResponse[]>([]);
@@ -230,44 +229,59 @@ export default function CashierPage() {
   const onlinePage = usePagination<OrderResponse>(onlineOrders, 10);
   const recentPage = usePagination<OrderResponse>(myOrders, 5);
 
-  const calculatePreviewDiscount = (promo: Promotion | null) => {
-    if (!promo || cart.length === 0) return 0;
-    switch (promo.type) {
-      case "Percentage":
-        return (total * Number(promo.value)) / 100;
-      case "FixedAmount":
-        return Math.min(Number(promo.value), total);
-      case "BuyOneGetOne": {
-        const prices = cart
-          .flatMap((c) => Array(c.quantity).fill(c.itemTotal / c.quantity))
-          .sort((a: number, b: number) => a - b);
-        const freeCount = Math.floor(prices.length / 2);
-        return prices
-          .slice(0, freeCount)
-          .reduce((s: number, p: number) => s + p, 0);
-      }
-      default:
-        return 0;
-    }
-  };
-
+  // Ask the SERVER what checkout would charge (same math), manual selection or
+  // best-pick, so the previewed total/change can't disagree with the charge.
+  const [autoDiscount, setAutoDiscount] = useState(0);
   useEffect(() => {
-    const promo =
-      activePromos.find((p) => p.id === selectedPromotionId) ?? null;
-    setPreviewDiscount(calculatePreviewDiscount(promo));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPromotionId, cart, total, activePromos]);
+    const items = settleOrderId
+      ? []
+      : checkoutOnlineOrderId
+        ? (onlineOrderBeingCheckedOut?.items ?? []).map((i) => ({
+            menuItemId: i.menuItemId,
+            quantity: i.quantity,
+          }))
+        : cart.map((i) => ({ menuItemId: i.id, quantity: i.quantity }));
+    // The cart's manual selection only applies to the cart checkout.
+    const manualPromoId =
+      settleOrderId || checkoutOnlineOrderId ? null : selectedPromotionId;
 
-  const finalTotal = Math.max(0, total - previewDiscount);
+    // Reset first: never show the previous cart's discount while re-evaluating.
+    setAutoDiscount(0);
+    if (items.length === 0) return;
+
+    let cancelled = false;
+    promotionService
+      .evaluate(items, manualPromoId)
+      .then((res) => {
+        if (!cancelled) setAutoDiscount(Number(res.data?.discount) || 0);
+      })
+      .catch(() => {
+        if (!cancelled) setAutoDiscount(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cart, settleOrderId, checkoutOnlineOrderId, onlineOrderBeingCheckedOut, selectedPromotionId]);
+
+  // One discount figure everywhere, always from the server evaluation.
+  // Pay Later never gets a discount (the backend zeroes it), and settling a
+  // tab doesn't re-price it.
+  const effectiveDiscount =
+    settleOrderId || selectedPaymentMethod === "PayLater"
+      ? 0
+      : autoDiscount;
+
   // The amount actually being collected: an open tab or online order total
   // when checking those out, otherwise the cart total. Validation, change-due
   // and the modal must all use this same figure (previously an empty cart made
   // any tendered amount pass locally, then the server rejected it).
-  const checkoutTotal = settleOrderId
-    ? (openTabs.find((t) => t.id === settleOrderId)?.total ?? finalTotal)
+  const baseTotal = settleOrderId
+    ? (openTabs.find((t) => t.id === settleOrderId)?.total ?? total)
     : checkoutOnlineOrderId
-      ? (onlineOrderBeingCheckedOut?.total ?? finalTotal)
-      : finalTotal;
+      ? (onlineOrderBeingCheckedOut?.total ?? total)
+      : total;
+  const checkoutTotal = Math.max(0, baseTotal - effectiveDiscount);
   const changeDue =
     selectedPaymentMethod === "Cash" && amountTendered
       ? Math.max(0, parseFloat(amountTendered) - checkoutTotal)
@@ -349,7 +363,6 @@ export default function CashierPage() {
     setAmountTendered("");
     setSelectedPaymentMethod("Cash");
     setSelectedPromotionId(null);
-    setPreviewDiscount(0);
     setPayLaterCustomerName("");
   };
 
@@ -386,7 +399,6 @@ export default function CashierPage() {
     setAmountTendered("");
     setSelectedPaymentMethod("Cash");
     setSelectedPromotionId(null);
-    setPreviewDiscount(0);
     setPayLaterCustomerName("");
   };
 
@@ -525,8 +537,8 @@ export default function CashierPage() {
           checkoutPayload,
           itemsSnapshot,
           subtotal: total,
-          discountAmount: previewDiscount,
-          total: finalTotal,
+          discountAmount: effectiveDiscount,
+          total: checkoutTotal,
           serverOrderId,
         });
         resetAfterSuccess();
@@ -542,15 +554,17 @@ export default function CashierPage() {
       }
 
       let orderId: number | undefined;
+      let completedOrder: { discountAmount?: number; appliedPromotionName?: string } | null = null;
       try {
         const createRes = await ordersService.createOrder(orderPayload);
         orderId = createRes.data?.id;
         if (!orderId) throw new Error("Failed to create order");
 
-        await ordersService.checkoutOrder({
+        const checkoutRes = await ordersService.checkoutOrder({
           orderId,
           ...checkoutPayload,
         });
+        completedOrder = checkoutRes.data ?? null;
       } catch (err) {
         const status = (err as { response?: { status?: number } })?.response
           ?.status;
@@ -579,10 +593,13 @@ export default function CashierPage() {
         void fetchOpenTabs();
         finishWithoutReceipt();
       } else {
+        // Report the discount the SERVER actually applied (it may have
+        // auto-picked the best promotion) - not the local preview.
+        const appliedDiscount = Number(completedOrder?.discountAmount ?? 0);
         toast.success("✅ Order completed successfully!", {
           description:
-            previewDiscount > 0
-              ? `Discount applied: −₱${previewDiscount.toFixed(2)}`
+            appliedDiscount > 0
+              ? `${completedOrder?.appliedPromotionName ?? "Promotion"} applied: −₱${appliedDiscount.toFixed(2)}`
               : "Inventory has been automatically deducted.",
         });
         await showReceiptForOrder(orderId);
@@ -681,8 +698,8 @@ export default function CashierPage() {
               <PosCartPanel
                 cart={cart}
                 total={total}
-                finalTotal={finalTotal}
-                previewDiscount={previewDiscount}
+                finalTotal={Math.max(0, total - effectiveDiscount)}
+                previewDiscount={effectiveDiscount}
                 activePromos={activePromos}
                 selectedPromotionId={selectedPromotionId}
                 selectedPaymentMethod={selectedPaymentMethod}
@@ -721,7 +738,7 @@ export default function CashierPage() {
       <CheckoutModal
         open={showCheckoutModal}
         finalTotal={checkoutTotal}
-        previewDiscount={previewDiscount}
+        previewDiscount={effectiveDiscount}
         selectedPaymentMethod={selectedPaymentMethod}
         amountTendered={amountTendered}
         changeDue={changeDue}
