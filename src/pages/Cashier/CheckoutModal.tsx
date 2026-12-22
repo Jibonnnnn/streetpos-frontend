@@ -166,6 +166,14 @@ export function CheckoutModal({
                   Includes −₱{previewDiscount.toFixed(2)} discount
                 </p>
               )}
+            {!settleOrderId &&
+              !checkoutOnlineOrderId &&
+              previewDiscount === 0 &&
+              selectedPaymentMethod !== "PayLater" && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  The best eligible promotion will be applied automatically.
+                </p>
+              )}
           </div>
 
           {!settleOrderId &&

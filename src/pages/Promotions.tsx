@@ -29,6 +29,7 @@ const emptyForm: CreatePromotionRequest = {
   startDate: new Date().toISOString().slice(0, 16),
   endDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16),
   minOrderAmount: undefined,
+  maxUsages: undefined,
   menuItemIds: [],
 };
 
@@ -106,6 +107,7 @@ export default function PromotionsPage() {
       availableFrom: p.availableFrom?.slice(0, 5),
       availableUntil: p.availableUntil?.slice(0, 5),
       minOrderAmount: p.minOrderAmount,
+      maxUsages: p.maxUsages,
       menuItemIds: p.menuItemIds || [],
     });
     setShowModal(true);
@@ -118,6 +120,23 @@ export default function PromotionsPage() {
     }
     if (form.value <= 0) {
       toast.error("Value must be greater than 0");
+      return;
+    }
+    // Mirrors the server guardrails (FEATURE-04) so the user gets the
+    // message before a round-trip.
+    if (
+      (form.type === "Percentage" || form.type === "HappyHour") &&
+      form.value > 100
+    ) {
+      toast.error("Percentage promotions cannot exceed 100%");
+      return;
+    }
+    if (new Date(form.endDate) <= new Date(form.startDate)) {
+      toast.error("End date must be after start date");
+      return;
+    }
+    if (form.minOrderAmount != null && form.minOrderAmount < 0) {
+      toast.error("Minimum order amount cannot be negative");
       return;
     }
 
@@ -492,6 +511,28 @@ export default function PromotionsPage() {
                     ...form,
                     minOrderAmount: e.target.value
                       ? parseFloat(e.target.value)
+                      : undefined,
+                  })
+                }
+                className="rounded-xl"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">
+                Max usages{" "}
+                <span className="text-muted-foreground">(empty = unlimited)</span>
+              </label>
+              <Input
+                type="number"
+                min={1}
+                placeholder="Unlimited"
+                value={form.maxUsages ?? ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    maxUsages: e.target.value
+                      ? parseInt(e.target.value, 10)
                       : undefined,
                   })
                 }

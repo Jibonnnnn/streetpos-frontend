@@ -225,6 +225,7 @@ export interface Promotion {
   availableFrom?: string;
   availableUntil?: string;
   minOrderAmount?: number;
+  maxUsages?: number;
   isActive: boolean;
   usageCount: number;
   menuItemIds: number[];
@@ -242,6 +243,7 @@ export interface CreatePromotionRequest {
   availableFrom?: string;
   availableUntil?: string;
   minOrderAmount?: number;
+  maxUsages?: number;
   menuItemIds: number[];
 }
 

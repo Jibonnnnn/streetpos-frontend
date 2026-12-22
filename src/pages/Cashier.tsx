@@ -542,15 +542,17 @@ export default function CashierPage() {
       }
 
       let orderId: number | undefined;
+      let completedOrder: { discountAmount?: number; appliedPromotionName?: string } | null = null;
       try {
         const createRes = await ordersService.createOrder(orderPayload);
         orderId = createRes.data?.id;
         if (!orderId) throw new Error("Failed to create order");
 
-        await ordersService.checkoutOrder({
+        const checkoutRes = await ordersService.checkoutOrder({
           orderId,
           ...checkoutPayload,
         });
+        completedOrder = checkoutRes.data ?? null;
       } catch (err) {
         const status = (err as { response?: { status?: number } })?.response
           ?.status;
@@ -579,10 +581,13 @@ export default function CashierPage() {
         void fetchOpenTabs();
         finishWithoutReceipt();
       } else {
+        // Report the discount the SERVER actually applied (it may have
+        // auto-picked the best promotion) - not the local preview.
+        const appliedDiscount = Number(completedOrder?.discountAmount ?? 0);
         toast.success("✅ Order completed successfully!", {
           description:
-            previewDiscount > 0
-              ? `Discount applied: −₱${previewDiscount.toFixed(2)}`
+            appliedDiscount > 0
+              ? `${completedOrder?.appliedPromotionName ?? "Promotion"} applied: −₱${appliedDiscount.toFixed(2)}`
               : "Inventory has been automatically deducted.",
         });
         await showReceiptForOrder(orderId);
