@@ -38,6 +38,8 @@ export interface OfflineCheckoutPayload {
 export interface OfflineOrderPayload {
   tableNumber?: string;
   customerNotes?: string;
+  /** Idempotency key: the server returns the original order on retry. */
+  clientOrderId?: string;
   items: {
     menuItemId: number;
     quantity: number;

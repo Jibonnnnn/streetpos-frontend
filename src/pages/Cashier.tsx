@@ -21,9 +21,14 @@ import {
   OnlineOrdersPanel,
 } from "./Cashier/index";
 import { ordersService } from "@/services/orders.service";
+
+// Idempotency key for the in-progress sale (FEATURE-03), survives reloads.
+const SALE_KEY_STORAGE = "streetpos_sale_key";
 import { promotionService } from "@/services/promotion.service";
 import { addonService } from "@/services/addon.service";
 import { saveMenuCache } from "@/lib/offline/menuCache";
+import type { OfflineOrderPayload } from "@/lib/offline/db";
+import { newId } from "@/lib/id";
 import { printReceipt } from "@/lib/printReceipt";
 import { toast } from "sonner";
 import type {
@@ -101,6 +106,45 @@ export default function CashierPage() {
   // Synchronous re-entry guard (BUG-03): state alone can't stop a rapid
   // double-click fired before React re-renders the disabled button.
   const checkoutInFlightRef = useRef(false);
+  // Idempotency key for the CURRENT sale (FEATURE-03): kept across retries
+  // while the cart is unchanged, so a retry after a rejected checkout hits
+  // the same server order instead of creating a second one. Persisted in
+  // sessionStorage so a page reload/re-navigation retries with the same key.
+  const saleKeyRef = useRef<{ signature: string; key: string } | null>(
+    (() => {
+      try {
+        const raw = sessionStorage.getItem(SALE_KEY_STORAGE);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    })(),
+  );
+
+  const ensureSaleKeyForCart = () => {
+    // Signature must normalize exactly like the payload below (|| [] / || "")
+    // and ignore line order, or an equivalent cart would mint a new key.
+    const signature = JSON.stringify(
+      cart
+        .map(
+          (item) =>
+            `${item.id}|${item.quantity}|${(item.selectedModifierOptionIds ?? [])
+              .slice()
+              .sort()
+              .join(",")}|${item.note ?? ""}`,
+        )
+        .sort(),
+    );
+    if (!saleKeyRef.current || saleKeyRef.current.signature !== signature) {
+      saleKeyRef.current = { signature, key: newId() };
+      try {
+        sessionStorage.setItem(SALE_KEY_STORAGE, JSON.stringify(saleKeyRef.current));
+      } catch {
+        // sessionStorage unavailable - in-memory key still works this session
+      }
+    }
+    return saleKeyRef.current.key;
+  };
   const [payLaterCustomerName, setPayLaterCustomerName] = useState("");
   const [settleOrderId, setSettleOrderId] = useState<number | null>(null);
   const [checkoutOnlineOrderId, setCheckoutOnlineOrderId] = useState<
@@ -332,6 +376,12 @@ export default function CashierPage() {
   };
 
   const resetAfterSuccess = () => {
+    saleKeyRef.current = null; // next sale gets a fresh idempotency key
+    try {
+      sessionStorage.removeItem(SALE_KEY_STORAGE);
+    } catch {
+      // ignore
+    }
     clearCart();
     setAmountTendered("");
     setSelectedPaymentMethod("Cash");
@@ -424,9 +474,13 @@ export default function CashierPage() {
         return;
       }
 
-      const orderPayload = {
+      const orderPayload: OfflineOrderPayload = {
         tableNumber: "T1",
         customerNotes: "",
+        // Stable key for this sale: reused across retries while the cart is
+        // unchanged, so the server returns the original order instead of
+        // creating a duplicate (FEATURE-03).
+        clientOrderId: ensureSaleKeyForCart(),
         items: cart.map((item) => ({
           menuItemId: item.id,
           quantity: item.quantity,

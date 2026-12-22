@@ -2,6 +2,7 @@
  * POS-only offline order queue. Do not use from landing / online order flows.
  */
 
+import { newId } from "@/lib/id";
 import {
   idbDelete,
   idbGet,
@@ -13,13 +14,6 @@ import {
   type OfflineOrderPayload,
   type QueuedOrder,
 } from "./db";
-
-function uuid(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return `off-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
 
 async function nextLocalOrderNumber(): Promise<string> {
   const day = new Date().toISOString().slice(0, 10).replace(/-/g, "");
@@ -53,13 +47,19 @@ export type EnqueueOrderInput = {
 export async function enqueueOfflineOrder(
   input: EnqueueOrderInput,
 ): Promise<QueuedOrder> {
+  const id = newId();
   const record: QueuedOrder = {
-    id: uuid(),
+    id,
     localOrderNumber: await nextLocalOrderNumber(),
     createdAt: new Date().toISOString(),
     status: "pending",
     attempts: 0,
-    orderPayload: input.orderPayload,
+    // One idempotency key per queued sale, normalized here so no caller has
+    // to decide it (server dedupes retries by it).
+    orderPayload: {
+      ...input.orderPayload,
+      clientOrderId: input.orderPayload.clientOrderId ?? id,
+    },
     checkoutPayload: input.checkoutPayload,
     itemsSnapshot: input.itemsSnapshot,
     subtotal: input.subtotal,
